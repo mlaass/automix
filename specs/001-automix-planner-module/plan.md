@@ -34,16 +34,28 @@
 
 The AutoMix Planner is a Python library and CLI tool that analyzes audio files to extract musical characteristics (BPM, key, energy, spectral features), calculates compatibility between song pairs, determines optimal sequencing using configurable algorithms (greedy/graph/energy-based), classifies transition types (GRADUAL_BLEND, BEATMATCH_MIX, ENERGY_TRANSITION, SHARP_CUT), and generates a detailed JSON mix plan with timing parameters and transition specifications. The CLI follows text I/O protocols, supports caching for performance, and provides verbose logging for observability.
 
+## Clarifications Applied
+
+The following clarifications from `/clarify` session (2025-10-03) have been incorporated:
+
+1. **Performance Targets**: Analysis must complete in <30-40s per 3-minute track
+2. **Scalability**: System handles 30-100 tracks optimally; no hard limit but no performance guarantees beyond 100
+3. **Cache Retention**: Cached analysis retained indefinitely until manually cleared by user
+4. **Sequence Quality**: "Optimal" defined as best-effort/subjective quality (algorithm-dependent)
+5. **Security**: No file path restrictions; system trusts user-provided paths
+
+These clarifications are reflected in the Technical Context, Functional Requirements (spec.md FR-021, FR-022), and design decisions throughout this plan.
+
 ## Technical Context
 **Language/Version**: Python 3.11+
 **Primary Dependencies**: librosa (audio analysis), soundfile (I/O), numpy/scipy (numerical), pyloudnorm (loudness normalization)
-**Storage**: File-based (JSON mix plans, optional SQLite cache for analysis results)
+**Storage**: File-based (JSON mix plans, indefinite cache retention for analysis results)
 **Testing**: pytest (unit/integration/contract tests), pytest-cov (coverage)
 **Target Platform**: Cross-platform (Linux, macOS, Windows) - headless CLI environment
 **Project Type**: Single library project with CLI interface
-**Performance Goals**: <5s analysis per 3-minute track, <10s total for 10-track sequencing with caching
-**Constraints**: Must work offline, no GUI dependencies, streaming audio processing to handle large files
-**Scale/Scope**: Handle 1-1000 tracks per mix, support common audio formats (MP3/WAV/FLAC/OGG)
+**Performance Goals**: <30-40s analysis per 3-minute track (clarified), best-effort sequencing performance
+**Constraints**: Must work offline, no GUI dependencies, streaming audio processing to handle large files, no file path validation
+**Scale/Scope**: Typical 30-100 tracks per mix (performance guaranteed), no hard limit but no guarantees beyond 100 tracks
 
 ## Constitution Check
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
