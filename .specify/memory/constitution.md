@@ -1,50 +1,175 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+SYNC IMPACT REPORT
+==================
+Version: 0.1.0 → 1.0.0 (initial constitution ratification)
+Modified Principles: N/A (initial creation)
+Added Sections:
+  - Core Principles (all 7 principles)
+  - Testing Discipline
+  - Documentation Standards
+  - Governance
+Removed Sections: N/A
+Templates Status:
+  ✅ plan-template.md - reviewed, aligned with constitution principles
+  ✅ spec-template.md - reviewed, aligned with user-focused requirements
+  ✅ tasks-template.md - reviewed, aligned with TDD and task ordering principles
+  ⚠ commands/*.md - no command files exist yet
+Follow-up TODOs: None
+-->
+
+# AutoMix Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Library-First Architecture
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Every feature MUST start as a standalone library component. Libraries MUST be:
+- Self-contained with clear boundaries and minimal external dependencies
+- Independently testable without requiring the full system context
+- Documented with clear purpose and API contracts
+- Focused on a single, well-defined responsibility
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+**Rationale**: Library-first design ensures modularity, testability, and reusability. This is critical for AutoMix's two-module architecture (planner and renderer) where each component must function independently and be composable.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. CLI-First Interface
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+Every library MUST expose its functionality via a CLI program. CLI interfaces MUST follow:
+- **Text I/O protocol**: stdin/arguments → stdout, errors → stderr
+- **Format support**: JSON for machine consumption, human-readable formats for debugging
+- **Composability**: Output of one CLI can pipe to input of another
+- **Zero GUI dependencies**: CLIs must work in headless environments
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+**Rationale**: CLI-first design enables automation, scripting, pipeline integration, and testability. For AutoMix, this allows `automix-plan` output to directly feed `automix-render` input, and enables integration into larger audio processing workflows.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Test-Driven Development (NON-NEGOTIABLE)
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+All development MUST follow strict TDD discipline:
+1. Tests MUST be written first, before any implementation
+2. Tests MUST be reviewed and approved by stakeholders/users
+3. Tests MUST fail initially (red phase)
+4. Implementation written to make tests pass (green phase)
+5. Code refactored while keeping tests passing (refactor phase)
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+**Red-Green-Refactor cycle is mandatory. No exceptions.**
+
+**Rationale**: TDD ensures requirements are clear, code is testable, and implementation matches specifications. For AutoMix's audio processing domain, this prevents subtle bugs in mixing algorithms and ensures audio quality standards are met.
+
+### IV. Integration & Contract Testing
+
+Focus areas requiring comprehensive integration tests:
+- **New library contracts**: Every new API endpoint, function signature, or data format
+- **Contract changes**: Breaking or non-breaking changes to existing interfaces
+- **Inter-module communication**: Interactions between planner and renderer
+- **Shared schemas**: Mix plan JSON format, audio analysis results, transition parameters
+
+Contract tests MUST verify:
+- Request/response schemas match specifications
+- Data validation rules are enforced
+- Error conditions return appropriate codes/messages
+- Version compatibility is maintained
+
+**Rationale**: Integration tests catch interface mismatches early. For AutoMix, this ensures the mix plan JSON generated by the planner can always be consumed by the renderer without runtime failures.
+
+### V. Observability Through Text
+
+All system behavior MUST be observable via text output:
+- **Structured logging**: Use consistent log formats (INFO/WARNING/ERROR/DEBUG)
+- **Text-based protocols**: CLI I/O enables pipe inspection, file logging, and debugging
+- **Explicit state reporting**: Progress updates, decision logging (e.g., why a transition type was chosen)
+- **Traceable decisions**: Audio analysis values, compatibility scores, sequencing rationale must be logged at DEBUG level
+
+**Rationale**: Text-based observability enables debugging production issues, understanding algorithm decisions, and validating audio processing logic without specialized tools.
+
+### VI. Semantic Versioning & Breaking Changes
+
+Version numbers MUST follow **MAJOR.MINOR.PATCH** format:
+- **MAJOR**: Breaking changes (incompatible API changes, mix plan format changes)
+- **MINOR**: New features added in backward-compatible manner
+- **PATCH**: Bug fixes, clarifications, non-semantic changes
+
+Breaking changes MUST:
+- Be documented in CHANGELOG with migration guide
+- Include version detection and clear error messages
+- Provide automated migration tools when feasible
+- Be announced in advance for libraries with external users
+
+**Rationale**: Semantic versioning prevents user workflows from breaking unexpectedly. For AutoMix, mix plans created with older planner versions must either work with newer renderers or fail with clear version mismatch errors.
+
+### VII. Simplicity & YAGNI
+
+Default to the simplest solution that solves the current problem:
+- **Start simple**: Implement greedy sequencing before graph optimization
+- **YAGNI**: Don't add features until they're needed (e.g., GPU acceleration, ML improvements)
+- **Premature optimization is forbidden**: Measure before optimizing
+- **Complexity requires justification**: Document why simple approach insufficient
+
+When complexity is unavoidable:
+- Isolate complex logic in well-tested modules
+- Document rationale and alternatives considered
+- Ensure tests cover edge cases thoroughly
+
+**Rationale**: Simplicity reduces bugs, improves maintainability, and accelerates development. AutoMix's phased approach (MVP → Enhanced → Advanced) embodies this principle.
+
+## Testing Discipline
+
+### Test Hierarchy
+1. **Contract Tests**: API boundaries, schemas, CLI interfaces
+2. **Integration Tests**: End-to-end workflows, module interactions
+3. **Unit Tests**: Individual functions, validation logic, algorithms
+
+### Quality Gates
+- **No audio artifacts**: Automated detection of clicks, pops, phase issues
+- **Beat alignment accuracy**: Sub-sample precision verification
+- **Loudness consistency**: LUFS measurement validation
+- **Listening tests**: Human validation for transition quality (Phase 2+)
+
+### Test Coverage Requirements
+- Contract tests: 100% of public APIs
+- Integration tests: All user workflows from specification
+- Unit tests: All business logic and algorithms
+- Performance tests: Defined in plan (e.g., analysis time per track)
+
+## Documentation Standards
+
+### User Documentation (Mandatory)
+- **README.md**: Installation, quick start, basic usage
+- **CLI reference**: All commands, options, examples
+- **Mix plan format**: JSON schema specification with examples
+- **Troubleshooting**: Common errors and solutions
+
+### Developer Documentation (Mandatory)
+- **Architecture overview**: System design, module boundaries
+- **API reference**: All public interfaces with examples
+- **Contributing guide**: Setup, testing, submission process
+- **Feature specifications**: What and why (not how)
+
+### Code Documentation
+- Docstrings for all public functions and classes
+- Inline comments for complex algorithms (e.g., compatibility scoring)
+- Type hints for all function signatures (Python 3.9+)
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+### Constitutional Authority
+This constitution supersedes all other development practices. When conflicts arise, constitutional principles take precedence.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+### Amendment Process
+1. Amendments MUST be proposed with clear rationale
+2. Breaking changes require MAJOR version bump
+3. New principles require MINOR version bump
+4. Clarifications require PATCH version bump
+5. All amendments MUST include:
+   - **Migration plan**: How existing code will be updated
+   - **Template updates**: Changes to .specify/templates/*
+   - **Approval**: Documented justification
+
+### Compliance
+- All pull requests MUST verify constitutional compliance
+- Complexity deviations MUST be justified in plan.md
+- Constitution violations are blocking issues
+- Templates (.specify/templates/*) MUST stay synchronized with constitution
+
+### Runtime Guidance
+For agent-specific development guidance (commands, code style, project structure), agents should reference their specific guidance file in the repository root (e.g., `CLAUDE.md` for Claude Code, `.github/copilot-instructions.md` for GitHub Copilot).
+
+**Version**: 1.0.0 | **Ratified**: 2025-10-03 | **Last Amended**: 2025-10-03
