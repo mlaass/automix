@@ -1,0 +1,431 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "AutoMix Renderer API",
+    "version": "1.0.0",
+    "description": "Library API contracts for the AutoMix Renderer module"
+  },
+  "components": {
+    "schemas": {
+      "RenderJobRequest": {
+        "type": "object",
+        "required": ["mix_plan", "output_config"],
+        "properties": {
+          "mix_plan": {
+            "$ref": "#/components/schemas/MixPlan"
+          },
+          "output_config": {
+            "$ref": "#/components/schemas/OutputConfig"
+          }
+        }
+      },
+      "RenderJobResponse": {
+        "type": "object",
+        "required": ["job_id", "status", "created_at"],
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RenderStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ProgressTracker"
+          },
+          "output_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error_message": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "OutputConfig": {
+        "type": "object",
+        "required": ["output_directory", "base_filename"],
+        "properties": {
+          "audio_output": {
+            "$ref": "#/components/schemas/AudioOutputConfig"
+          },
+          "video_output": {
+            "$ref": "#/components/schemas/VideoOutputConfig"
+          },
+          "metadata_output": {
+            "$ref": "#/components/schemas/MetadataOutputConfig"
+          },
+          "output_directory": {
+            "type": "string"
+          },
+          "base_filename": {
+            "type": "string"
+          }
+        }
+      },
+      "AudioOutputConfig": {
+        "type": "object",
+        "required": ["format"],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/AudioFormat"
+          },
+          "sample_rate": {
+            "type": "integer",
+            "enum": [22050, 44100, 48000, 88200, 96000],
+            "default": 44100
+          },
+          "bit_depth": {
+            "type": "integer",
+            "enum": [16, 24, 32],
+            "default": 16
+          },
+          "bitrate": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 320,
+            "nullable": true
+          },
+          "loudness_target": {
+            "type": "number",
+            "minimum": -30.0,
+            "maximum": -12.0,
+            "default": -14.0
+          },
+          "apply_limiter": {
+            "type": "boolean",
+            "default": true
+          },
+          "limiter_threshold": {
+            "type": "number",
+            "minimum": -3.0,
+            "maximum": 0.0,
+            "default": -0.3
+          }
+        }
+      },
+      "VideoOutputConfig": {
+        "type": "object",
+        "required": ["format", "resolution"],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/VideoFormat"
+          },
+          "resolution": {
+            "$ref": "#/components/schemas/Resolution"
+          },
+          "fps": {
+            "type": "integer",
+            "enum": [24, 25, 30, 50, 60],
+            "default": 30
+          },
+          "quality_profile": {
+            "$ref": "#/components/schemas/VideoQualityProfile"
+          },
+          "visualization_type": {
+            "$ref": "#/components/schemas/VisualizationType"
+          },
+          "background": {
+            "$ref": "#/components/schemas/VideoBackground"
+          },
+          "codec": {
+            "$ref": "#/components/schemas/VideoCodec"
+          }
+        }
+      },
+      "VideoBackground": {
+        "type": "object",
+        "required": ["type", "source_path"],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/BackgroundType"
+          },
+          "source_path": {
+            "type": "string"
+          },
+          "loop_behavior": {
+            "$ref": "#/components/schemas/LoopBehavior"
+          },
+          "scaling": {
+            "$ref": "#/components/schemas/ScalingMode"
+          }
+        }
+      },
+      "MetadataOutputConfig": {
+        "type": "object",
+        "properties": {
+          "generate_cuesheet": {
+            "type": "boolean",
+            "default": true
+          },
+          "generate_tracklist": {
+            "type": "boolean",
+            "default": true
+          },
+          "generate_chapters": {
+            "type": "boolean",
+            "default": true
+          },
+          "generate_timestamps": {
+            "type": "boolean",
+            "default": true
+          },
+          "timestamp_format": {
+            "$ref": "#/components/schemas/TimestampFormat"
+          },
+          "include_transitions": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ProgressTracker": {
+        "type": "object",
+        "required": ["current_phase", "overall_progress"],
+        "properties": {
+          "current_phase": {
+            "$ref": "#/components/schemas/RenderPhase"
+          },
+          "phase_progress": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0
+          },
+          "overall_progress": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0
+          },
+          "estimated_completion": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "current_track": {
+            "type": "string",
+            "nullable": true
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProgressMessage"
+            }
+          }
+        }
+      },
+      "ProgressMessage": {
+        "type": "object",
+        "required": ["timestamp", "level", "message"],
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevel"
+          },
+          "message": {
+            "type": "string"
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "Resolution": {
+        "type": "object",
+        "required": ["width", "height"],
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 320,
+            "maximum": 7680
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 240,
+            "maximum": 4320
+          }
+        }
+      },
+      "MixPlan": {
+        "type": "object",
+        "description": "Reference to shared MixPlan schema from planner module",
+        "externalDocs": {
+          "url": "../../../001-automix-planner-module/contracts/mixplan_schema.json"
+        }
+      },
+      "RenderStatus": {
+        "type": "string",
+        "enum": ["pending", "processing", "completed", "failed"]
+      },
+      "RenderPhase": {
+        "type": "string",
+        "enum": ["validation", "audio_processing", "video_processing", "metadata_generation", "completed"]
+      },
+      "AudioFormat": {
+        "type": "string",
+        "enum": ["wav", "mp3", "flac", "ogg"]
+      },
+      "VideoFormat": {
+        "type": "string",
+        "enum": ["mp4", "avi", "mov"]
+      },
+      "VideoQualityProfile": {
+        "type": "string",
+        "enum": ["high", "balanced", "web"],
+        "default": "web"
+      },
+      "VisualizationType": {
+        "type": "string",
+        "enum": ["waveform", "spectrum", "custom"]
+      },
+      "BackgroundType": {
+        "type": "string",
+        "enum": ["video", "image", "image_sequence"]
+      },
+      "LoopBehavior": {
+        "type": "string",
+        "enum": ["seamless", "freeze", "fade"],
+        "default": "seamless"
+      },
+      "ScalingMode": {
+        "type": "string",
+        "enum": ["fit", "fill", "stretch"],
+        "default": "fit"
+      },
+      "TimestampFormat": {
+        "type": "string",
+        "enum": ["text", "markdown"],
+        "default": "text"
+      },
+      "VideoCodec": {
+        "type": "string",
+        "enum": ["h264", "h265", "vp9"],
+        "default": "h264"
+      },
+      "LogLevel": {
+        "type": "string",
+        "enum": ["info", "warning", "error", "debug"]
+      }
+    }
+  },
+  "paths": {
+    "/render": {
+      "post": {
+        "summary": "Start a new render job",
+        "description": "Create and start a new rendering job from a mix plan",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderJobRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Render job created successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJobResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid mix plan or configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "validation_errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal rendering error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/render/{job_id}/status": {
+      "get": {
+        "summary": "Get render job status",
+        "description": "Retrieve current status and progress of a render job",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job status retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderJobResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
