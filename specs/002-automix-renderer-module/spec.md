@@ -47,7 +47,7 @@ Music producers, DJs, and content creators need to convert their mix plans (gene
 - **FR-009**: System MUST generate video output with waveform or spectrum visualizations
 - **FR-010**: System MUST support background video files that loop seamlessly from beginning when shorter than mix duration
 - **FR-011**: System MUST support static images or image sequences as video backgrounds
-- **FR-012**: System MUST create metadata files (cue sheets, tracklists, chapter markers)
+- **FR-012**: System MUST create all metadata files (cue sheets, tracklists, chapter markers) by default
 - **FR-013**: System MUST generate timestamp files containing track start times and titles only by default
 - **FR-014**: System MUST provide real-time progress feedback during rendering
 - **FR-015**: System MUST validate that all referenced audio files exist before starting
@@ -66,6 +66,8 @@ Music producers, DJs, and content creators need to convert their mix plans (gene
 - **FR-028**: System MUST use web-optimized video compression by default with user warnings about quality trade-offs
 - **FR-029**: System MUST provide video quality profiles (high, balanced, web-optimized) with fine-grained control via command arguments
 - **FR-030**: System MUST load tracks on-demand with smart caching for memory management of large mixes
+- **FR-031**: System MUST provide single command line interface with flags for different output types (--video, --audio)
+- **FR-032**: System MUST render audio and video sequentially (audio first, then video) for performance optimization
 
 ### Performance Requirements
 - **PR-001**: System MUST render audio faster than real-time for mixes under 2 hours
