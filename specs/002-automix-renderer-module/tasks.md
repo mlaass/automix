@@ -12,10 +12,10 @@
 - Extends existing automix project structure
 
 ## Phase 3.1: Setup
-- [ ] T001 Create render module structure: `src/automix/render/__init__.py`, `engine.py`, `audio.py`, `video.py`, `metadata.py`, `progress.py`
-- [ ] T002 Add render dependencies to pyproject.toml: librosa, soundfile, scipy, pyloudnorm, moviepy, pydub
-- [ ] T003 [P] Configure render module imports in `src/automix/render/__init__.py`
-- [ ] T004 [P] Create CLI render command structure in `src/automix/cli/render.py`
+- [x] T001 Create render module structure: `src/automix/render/__init__.py`, `engine.py`, `audio.py`, `video.py`, `metadata.py`, `progress.py`
+- [x] T002 Add render dependencies to pyproject.toml: librosa, soundfile, scipy, pyloudnorm, moviepy, pydub
+- [x] T003 [P] Configure render module imports in `src/automix/render/__init__.py`
+- [x] T004 [P] Create CLI render command structure in `src/automix/cli/render.py`
 
 ## Phase 3.2: Tests First (TDD) ⚠️ MUST COMPLETE BEFORE 3.3
 **CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
