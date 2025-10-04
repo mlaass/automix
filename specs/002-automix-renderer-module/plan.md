@@ -117,11 +117,29 @@ src/automix/
 
 tests/
 ├── contract/
-│   └── test_render_contracts.py  # NEW: Mix plan schema validation
+│   ├── test_render_mixplan_schema.py    # NEW: Mix plan schema validation
+│   ├── test_render_cli_args.py          # NEW: CLI argument parsing tests
+│   ├── test_render_output_formats.py    # NEW: Output format validation
+│   └── test_render_error_responses.py   # NEW: Error response format tests
 ├── integration/
-│   └── test_render_integration.py # NEW: End-to-end rendering tests
+│   ├── test_basic_audio_render.py       # NEW: Basic audio rendering
+│   ├── test_video_generation.py         # NEW: Video generation tests
+│   ├── test_metadata_generation.py      # NEW: Metadata generation tests
+│   ├── test_error_handling.py           # NEW: Error handling tests
+│   ├── test_performance_validation.py   # NEW: Performance validation
+│   ├── test_full_pipeline.py            # NEW: End-to-end pipeline
+│   └── test_cli_integration.py          # NEW: CLI integration tests
 ├── unit/
-│   └── test_render_units.py      # NEW: Audio processing unit tests
+│   ├── test_render_job.py               # NEW: RenderJob entity tests
+│   ├── test_output_config.py            # NEW: OutputConfig validation
+│   ├── test_audio_output_config.py      # NEW: Audio config tests
+│   ├── test_video_output_config.py      # NEW: Video config tests
+│   ├── test_progress_tracker.py         # NEW: Progress tracking tests
+│   ├── test_render_enums.py             # NEW: Enumeration tests
+│   └── test_audio_quality.py            # NEW: Audio quality validation
+├── performance/
+│   ├── test_render_performance.py       # NEW: Performance benchmarking
+│   └── test_memory_usage.py             # NEW: Memory usage validation
 └── test_coverage.py     # Existing coverage tests
 ```
 
