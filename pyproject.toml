@@ -69,5 +69,6 @@ disallow_untyped_defs = true
 dev = [
     "jsonschema>=4.25.1",
     "pytest>=8.4.2",
+    "pytest-cov>=7.0.0",
     "ruff>=0.13.3",
 ]
