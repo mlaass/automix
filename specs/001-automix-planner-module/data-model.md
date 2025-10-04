@@ -22,7 +22,7 @@ This document defines the core data entities for the AutoMix Planner, their fiel
 | `title` | string | No | Song title (from metadata or filename) | Max 200 chars |
 | `artist` | string | No | Artist name (from metadata) | Max 200 chars |
 | `duration` | float | Yes | Track duration in seconds | > 0, typically 30-600 |
-| `bpm` | float | Yes | Detected tempo (beats per minute) | 60-200 (typical range) |
+| `bpm` | float | Yes | Detected tempo (beats per minute) | (dont limit range) |
 | `key` | string | Yes | Musical key (e.g., "Am", "C#", "Gmaj") | Valid key notation |
 | `mode` | string | Yes | Major or minor | Enum: ["major", "minor"] |
 | `energy` | float | Yes | Overall energy level | 0.0-1.0 (normalized) |

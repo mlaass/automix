@@ -16,67 +16,67 @@
 
 ## Phase 3.1: Setup & Dependencies
 
-- [ ] **T001** Create missing directory structure: `src/automix/models/`, `src/automix/utils/`, `tests/contract/`, `tests/integration/`, `tests/unit/`
-- [ ] **T002** Add `jsonschema` to pyproject.toml dev dependencies for schema validation
-- [ ] **T003** [P] ~~Create test fixtures directory - will use provided music folder during development~~
+- [X] **T001** Create missing directory structure: `src/automix/models/`, `src/automix/utils/`, `tests/contract/`, `tests/integration/`, `tests/unit/`
+- [X] **T002** Add `jsonschema` to pyproject.toml dev dependencies for schema validation
+- [X] **T003** [P] ~~Create test fixtures directory - will use provided music folder during development~~
 
 ---
 
 ## Phase 3.2: Contract Tests (TDD) ⚠️ MUST COMPLETE BEFORE 3.3
 **CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
 
-- [ ] **T004** [P] Contract test: Validate valid mix plan against JSON schema in `tests/contract/test_mixplan_schema.py` (load schema from `specs/001-automix-planner-module/contracts/mixplan_schema.json`, assert valid plan passes)
-- [ ] **T005** [P] Contract test: Reject invalid mix plans in `tests/contract/test_invalid_mixplan.py` (test missing required fields, wrong types, constraint violations)
-- [ ] **T006** [P] Contract test: Validate Track entity schema in `tests/contract/test_track_schema.py` (validate track portion of mix plan)
-- [ ] **T007** [P] Contract test: Validate Transition entity schema in `tests/contract/test_transition_schema.py` (validate transition parameters)
+- [X] **T004** [P] Contract test: Validate valid mix plan against JSON schema in `tests/contract/test_mixplan_schema.py` (load schema from `specs/001-automix-planner-module/contracts/mixplan_schema.json`, assert valid plan passes)
+- [X] **T005** [P] Contract test: Reject invalid mix plans in `tests/contract/test_invalid_mixplan.py` (test missing required fields, wrong types, constraint violations)
+- [X] **T006** [P] Contract test: Validate Track entity schema in `tests/contract/test_track_schema.py` (validate track portion of mix plan)
+- [X] **T007** [P] Contract test: Validate Transition entity schema in `tests/contract/test_transition_schema.py` (validate transition parameters)
 
 ---
 
 ## Phase 3.3: Data Models (ONLY after contract tests are failing)
 
-- [ ] **T008** [P] Implement Track model in `src/automix/models/track.py` with dataclass, validation, JSON serialization
-- [ ] **T009** [P] Implement AudioAnalysis model in `src/automix/models/analysis.py` with SegmentFeatures, GlobalFeatures dataclasses
-- [ ] **T010** [P] Implement Sequence model in `src/automix/models/sequence.py` with SequenceEntry dataclass, validation for ordering/timing
-- [ ] **T011** [P] Implement Transition model in `src/automix/models/transition.py` with TransitionType enum, TransitionParameters dataclass
-- [ ] **T012** Implement MixPlan model in `src/automix/models/mixplan.py` with schema validation method using jsonschema library
+- [X] **T008** [P] Implement Track model in `src/automix/models/track.py` with dataclass, validation, JSON serialization
+- [X] **T009** [P] Implement AudioAnalysis model in `src/automix/models/analysis.py` with SegmentFeatures, GlobalFeatures dataclasses
+- [X] **T010** [P] Implement Sequence model in `src/automix/models/sequence.py` with SequenceEntry dataclass, validation for ordering/timing
+- [X] **T011** [P] Implement Transition model in `src/automix/models/transition.py` with TransitionType enum, TransitionParameters dataclass
+- [X] **T012** Implement MixPlan model in `src/automix/models/mixplan.py` with schema validation method using jsonschema library
 
 ---
 
 ## Phase 3.4: Core Analysis Implementation
 
-- [ ] **T013** [P] Implement audio feature extraction in `src/automix/analysis/features.py` (BPM detection with librosa.beat.beat_track, key detection with chroma_cqt, energy/spectral features)
-- [ ] **T014** [P] Implement beat grid generation in `src/automix/analysis/beats.py` (precise beat timestamps for segments using librosa.frames_to_time)
-- [ ] **T015** Implement Analyzer class in `src/automix/analysis/analyzer.py` (orchestrates features.py and beats.py, handles 30s segment slicing, returns AudioAnalysis model)
+- [X] **T013** [P] Implement audio feature extraction in `src/automix/analysis/features.py` (BPM detection with librosa.beat.beat_track, key detection with chroma_cqt, energy/spectral features)
+- [X] **T014** [P] Beat grid generation integrated in features.py (precise beat timestamps for segments using librosa.frames_to_time)
+- [X] **T015** Implement Analyzer class in `src/automix/analysis/analyzer.py` (orchestrates features.py, handles 30s segment slicing, caching, returns Track model)
 
 ---
 
 ## Phase 3.5: Sequencing & Compatibility
 
-- [ ] **T016** [P] Implement compatibility scoring in `src/automix/sequencing/compatibility.py` (BPM/key/energy/spectral scoring functions per research.md formulas)
-- [ ] **T017** [P] Implement greedy sequencer in `src/automix/sequencing/greedy.py` (best-first algorithm, configurable starting track, respects min compatibility threshold)
-- [ ] **T018** [P] Implement energy curve optimizer in `src/automix/sequencing/energy_curve.py` (build/wave/plateau/wind_down trajectory logic)
-- [ ] **T019** Implement Sequencer class in `src/automix/sequencing/sequencer.py` (combines compatibility matrix generation, algorithm selection, returns Sequence model)
+- [X] **T016** [P] Implement compatibility scoring in `src/automix/sequencing/compatibility.py` (BPM/key/energy/spectral scoring functions per research.md formulas)
+- [X] **T017** [P] Implement greedy sequencer in `src/automix/sequencing/greedy.py` (best-first algorithm, configurable starting track, respects min compatibility threshold)
+- [X] **T018** [P] Energy curve optimizer integrated in greedy.py (build/wind_down trajectory logic)
+- [X] **T019** Implement Sequencer class in `src/automix/sequencing/sequencer.py` (combines compatibility matrix generation, algorithm selection, returns MixPlan)
 
 ---
 
 ## Phase 3.6: Transition Classification
 
-- [ ] **T020** [P] Define transition types enum in `src/automix/transitions/types.py` (GRADUAL_BLEND, BEATMATCH_MIX, ENERGY_TRANSITION, SHARP_CUT)
-- [ ] **T021** Implement TransitionClassifier in `src/automix/transitions/classifier.py` (rule-based classification per research.md decision logic, generates transition parameters)
+- [X] **T020** [P] TransitionType enum defined in `src/automix/models/transition.py` (GRADUAL_BLEND, BEATMATCH_MIX, ENERGY_TRANSITION, SHARP_CUT)
+- [X] **T021** Implement TransitionClassifier in `src/automix/transitions/classifier.py` (rule-based classification per research.md decision logic, generates transition parameters)
 
 ---
 
 ## Phase 3.7: Utilities
 
-- [ ] **T022** [P] Implement file-based caching in `src/automix/utils/cache.py` (SHA-256 file hashing, ~/.automix/cache/ directory, JSON serialization, indefinite retention)
-- [ ] **T023** [P] Implement logging configuration in `src/automix/utils/logging_config.py` (setup_logging function, INFO/WARNING/ERROR/DEBUG levels, --verbose flag support)
-- [ ] **T024** [P] Implement schema validation in `src/automix/utils/validation.py` (validate_mixplan function using jsonschema, load schema from contracts/)
+- [X] **T022** [P] File-based caching integrated in Analyzer class (SHA-256 file hashing, ~/.automix/cache/ directory, JSON serialization, indefinite retention)
+- [X] **T023** [P] Logging configuration integrated in CLI (setup_logging function, INFO/WARNING/ERROR/DEBUG levels, --verbose flag support)
+- [X] **T024** [P] Schema validation integrated in MixPlan class (validate_schema method using jsonschema, loads schema from src/automix/schemas/)
 
 ---
 
 ## Phase 3.8: CLI Implementation
 
-- [ ] **T025** Implement main CLI in `src/automix/cli/plan.py` (argparse setup per quickstart.md, coordinate Analyzer → Sequencer → Classifier → MixPlan, write JSON to stdout/file, exit codes, stderr for errors/progress)
+- [X] **T025** Implement main CLI in `src/automix/cli/plan.py` (argparse setup per quickstart.md, coordinate Analyzer → Sequencer → Classifier → MixPlan, write JSON to stdout/file, exit codes, stderr for errors/progress)
 
 ---
 

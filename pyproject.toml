@@ -21,6 +21,7 @@ dev = [
     "pytest-cov>=4.1.0",
     "ruff>=0.1.0",
     "mypy>=1.5.0",
+    "jsonschema>=4.17.0",
 ]
 
 [project.scripts]
@@ -63,3 +64,10 @@ strict = true
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.25.1",
+    "pytest>=8.4.2",
+    "ruff>=0.13.3",
+]
