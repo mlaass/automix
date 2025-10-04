@@ -28,7 +28,7 @@ Music producers, DJs, and content creators need to convert their mix plans (gene
 - How does the system behave when transition durations exceed available track length?
 - What happens if beat grid alignment fails between tracks?
 - How does the system handle extremely long mixes that might exceed memory limits?
-- What occurs when a background video file is shorter than the mix duration?
+- What occurs when a background video file is shorter than the mix duration? (System will loop seamlessly from beginning)
 - How does the system handle unsupported video formats or corrupted video files?
 - What happens when image sequences have inconsistent dimensions or formats?
 - How does the system behave when timestamp output directory is not writable?
@@ -45,10 +45,10 @@ Music producers, DJs, and content creators need to convert their mix plans (gene
 - **FR-007**: System MUST apply EQ transitions (high-pass/low-pass sweeps) during crossfades
 - **FR-008**: System MUST render final output in multiple formats (WAV, MP3, FLAC, OGG)
 - **FR-009**: System MUST generate video output with waveform or spectrum visualizations
-- **FR-010**: System MUST support background video files that loop for the duration of the mix
+- **FR-010**: System MUST support background video files that loop seamlessly from beginning when shorter than mix duration
 - **FR-011**: System MUST support static images or image sequences as video backgrounds
 - **FR-012**: System MUST create metadata files (cue sheets, tracklists, chapter markers)
-- **FR-013**: System MUST generate timestamp files in text or markdown format containing track timing information
+- **FR-013**: System MUST generate timestamp files containing track start times and titles only by default
 - **FR-014**: System MUST provide real-time progress feedback during rendering
 - **FR-015**: System MUST validate that all referenced audio files exist before starting
 - **FR-016**: System MUST handle sample rate conversion when input files differ
@@ -62,6 +62,10 @@ Music producers, DJs, and content creators need to convert their mix plans (gene
 - **FR-024**: Users MUST be able to request timestamp output in text or markdown format
 - **FR-025**: System MUST process audio in streaming chunks to handle large mixes
 - **FR-026**: System MUST provide detailed error messages for validation failures
+- **FR-027**: System MUST stop immediately and report errors when audio processing fails
+- **FR-028**: System MUST use web-optimized video compression by default with user warnings about quality trade-offs
+- **FR-029**: System MUST provide video quality profiles (high, balanced, web-optimized) with fine-grained control via command arguments
+- **FR-030**: System MUST load tracks on-demand with smart caching for memory management of large mixes
 
 ### Performance Requirements
 - **PR-001**: System MUST render audio faster than real-time for mixes under 2 hours
@@ -78,6 +82,33 @@ Music producers, DJs, and content creators need to convert their mix plans (gene
 - **Progress Status**: Real-time information about rendering completion and estimated time
 - **Video Background**: Video file or image sequence used as visual backdrop for the mix
 - **Timestamp Report**: Text or markdown file containing track timing, titles, and transition information
+- **Video Quality Profile**: Predefined compression and quality settings (high, balanced, web-optimized) with customizable parameters
+
+## Clarified Design Decisions
+
+### Video Background Handling
+- Background videos shorter than mix duration will loop seamlessly from the beginning
+- No fade transitions between loops to maintain visual continuity
+
+### Timestamp Output Format
+- Default format includes track start times and titles only
+- Extended information (transitions, BPM, key) available via command line options
+
+### Error Recovery Strategy
+- System stops immediately when audio processing fails (corrupted files, format issues)
+- Provides detailed error messages to help users identify and fix issues
+- No automatic recovery attempts to ensure predictable behavior
+
+### Video Quality Defaults
+- Web-optimized compression by default (high compression, smaller files)
+- System warns users about quality trade-offs when using default settings
+- Three predefined profiles: high, balanced, web-optimized
+- Fine-grained control available through command line arguments
+
+### Memory Management
+- On-demand track loading with intelligent caching for large mixes
+- Balances performance and memory usage automatically
+- Suitable for mixes up to 8+ hours without memory issues
 
 ---
 
