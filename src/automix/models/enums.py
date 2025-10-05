@@ -53,7 +53,7 @@ class BackgroundType(Enum):
 
 class LoopBehavior(Enum):
     """Enumeration of loop behaviors for video backgrounds."""
-    SEAMLESS = "seamless"
+    LOOP = "loop"
     FREEZE = "freeze"
     FADE = "fade"
 
