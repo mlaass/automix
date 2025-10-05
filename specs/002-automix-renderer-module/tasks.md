@@ -21,50 +21,50 @@
 **CRITICAL: These tests MUST be written and MUST FAIL before ANY implementation**
 
 ### Contract Tests [P]
-- [ ] T005 [P] Contract test mix plan JSON schema validation in `tests/contract/test_render_mixplan_schema.py`
-- [ ] T006 [P] Contract test CLI argument parsing in `tests/contract/test_render_cli_args.py`
-- [ ] T007 [P] Contract test output file formats in `tests/contract/test_render_output_formats.py`
-- [ ] T008 [P] Contract test error response formats in `tests/contract/test_render_error_responses.py` - validate against error_formats.json specification
+- [x] T005 [P] Contract test mix plan JSON schema validation in `tests/contract/test_render_mixplan_schema.py`
+- [x] T006 [P] Contract test CLI argument parsing in `tests/contract/test_render_cli_args.py`
+- [x] T007 [P] Contract test output file formats in `tests/contract/test_render_output_formats.py`
+- [x] T008 [P] Contract test error response formats in `tests/contract/test_render_error_responses.py` - validate against error_formats.json specification
 
 ### Data Model Tests [P]
-- [ ] T009 [P] RenderJob entity tests in `tests/unit/test_render_job.py`
-- [ ] T010 [P] OutputConfig validation tests in `tests/unit/test_output_config.py`
-- [ ] T011 [P] AudioOutputConfig tests in `tests/unit/test_audio_output_config.py`
-- [ ] T012 [P] VideoOutputConfig tests in `tests/unit/test_video_output_config.py`
-- [ ] T013 [P] ProgressTracker tests in `tests/unit/test_progress_tracker.py`
-- [ ] T014 [P] Enumeration types tests in `tests/unit/test_render_enums.py`
+- [x] T009 [P] RenderJob entity tests in `tests/unit/test_render_job.py`
+- [x] T010 [P] OutputConfig validation tests in `tests/unit/test_output_config.py`
+- [x] T011 [P] AudioOutputConfig tests in `tests/unit/test_audio_output_config.py`
+- [x] T012 [P] VideoOutputConfig tests in `tests/unit/test_video_output_config.py`
+- [x] T013 [P] ProgressTracker tests in `tests/unit/test_progress_tracker.py`
+- [x] T014 [P] Enumeration types tests in `tests/unit/test_render_enums.py`
 
 ### Integration Tests [P]
-- [ ] T015 [P] Basic audio rendering test in `tests/integration/test_basic_audio_render.py`
-- [ ] T016 [P] Video generation test in `tests/integration/test_video_generation.py`
-- [ ] T017 [P] Metadata generation test in `tests/integration/test_metadata_generation.py`
-- [ ] T018 [P] Error handling test in `tests/integration/test_error_handling.py`
-- [ ] T019 [P] Performance validation test in `tests/integration/test_performance_validation.py`
+- [x] T015 [P] Basic audio rendering test in `tests/integration/test_basic_audio_render.py`
+- [x] T016 [P] Video generation test in `tests/integration/test_video_generation.py`
+- [x] T017 [P] Metadata generation test in `tests/integration/test_metadata_generation.py`
+- [x] T018 [P] Error handling test in `tests/integration/test_error_handling.py`
+- [x] T019 [P] Performance validation test in `tests/integration/test_performance_validation.py`
 
 ## Phase 3.3: Core Implementation (ONLY after tests are failing)
 
 ### Data Models [P]
-- [ ] T020 [P] RenderJob entity in `src/automix/models/render.py`
-- [ ] T021 [P] OutputConfig classes in `src/automix/models/output.py`
-- [ ] T022 [P] ProgressTracker in `src/automix/models/progress.py`
-- [ ] T023 [P] Render enumerations in `src/automix/models/enums.py`
+- [x] T020 [P] RenderJob entity in `src/automix/models/render.py`
+- [x] T021 [P] OutputConfig classes in `src/automix/models/output.py`
+- [x] T022 [P] ProgressTracker in `src/automix/models/progress.py`
+- [x] T023 [P] Render enumerations in `src/automix/models/enums.py`
 
 ### Audio Processing (Sequential - builds on each other)
-- [ ] T024 Audio loading and format conversion in `src/automix/render/audio.py` - use soundfile for high-quality I/O, pydub for format compatibility
-- [ ] T025 Crossfade algorithm implementation (equal power, curves) in `src/automix/render/audio.py` - use numpy/scipy for mathematical operations
-- [ ] T026 Beat alignment with sample accuracy in `src/automix/render/audio.py` - use librosa for beat tracking, numpy for sample-accurate positioning
-- [ ] T027 Loudness normalization (LUFS targeting) in `src/automix/render/audio.py` - use pyloudnorm for ITU-R BS.1770-4 compliance
-- [ ] T028 EQ transitions (high-pass/low-pass sweeps) in `src/automix/render/audio.py` - use scipy.signal for filter design and application
-- [ ] T029 Master limiting and compression in `src/automix/render/audio.py` - use scipy for dynamics processing algorithms
-- [ ] T030 Streaming chunk processing in `src/automix/render/audio.py` - use numpy arrays for efficient memory management
+- [x] T024 Audio loading and format conversion in `src/automix/render/audio.py` - use soundfile for high-quality I/O, pydub for format compatibility
+- [x] T025 Crossfade algorithm implementation (equal power, curves) in `src/automix/render/audio.py` - use numpy/scipy for mathematical operations
+- [x] T026 Beat alignment with sample accuracy in `src/automix/render/audio.py` - use librosa for beat tracking, numpy for sample-accurate positioning
+- [x] T027 Loudness normalization (LUFS targeting) in `src/automix/render/audio.py` - use pyloudnorm for ITU-R BS.1770-4 compliance
+- [x] T028 EQ transitions (high-pass/low-pass sweeps) in `src/automix/render/audio.py` - use scipy.signal for filter design and application
+- [x] T029 Master limiting and compression in `src/automix/render/audio.py` - use scipy for dynamics processing algorithms
+- [x] T030 Streaming chunk processing in `src/automix/render/audio.py` - use numpy arrays for efficient memory management
 
 ### Video Processing (Depends on audio completion)
-- [ ] T031 Waveform visualization generation in `src/automix/render/video.py`
-- [ ] T032 Spectrum visualization generation in `src/automix/render/video.py`
-- [ ] T033 Background video looping and scaling in `src/automix/render/video.py`
-- [ ] T034 Image sequence processing in `src/automix/render/video.py`
-- [ ] T035 Video composition and synchronization in `src/automix/render/video.py`
-- [ ] T036 Video quality profile implementation in `src/automix/render/video.py`
+- [x] T031 Waveform visualization generation in `src/automix/render/video.py`
+- [x] T032 Spectrum visualization generation in `src/automix/render/video.py`
+- [x] T033 Background video looping and scaling in `src/automix/render/video.py`
+- [x] T034 Image sequence processing in `src/automix/render/video.py`
+- [x] T035 Video composition and synchronization in `src/automix/render/video.py`
+- [x] T036 Video quality profile implementation in `src/automix/render/video.py`
 
 ### Metadata and Progress [P]
 - [ ] T037 [P] Cue sheet generation in `src/automix/render/metadata.py`

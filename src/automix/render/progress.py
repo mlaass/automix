@@ -6,16 +6,7 @@ during the rendering process.
 
 from typing import Optional, List, Callable
 from datetime import datetime
-from enum import Enum
-
-
-class RenderPhase(Enum):
-    """Enumeration of rendering phases."""
-    VALIDATION = "validation"
-    AUDIO_PROCESSING = "audio_processing"
-    VIDEO_PROCESSING = "video_processing"
-    METADATA_GENERATION = "metadata_generation"
-    COMPLETED = "completed"
+from ..models.enums import RenderPhase
 
 
 class ProgressTracker:
