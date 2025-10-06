@@ -68,9 +68,10 @@ def main() -> None:
     parser.add_argument(
         "--algorithm",
         type=str,
-        choices=["greedy"],
+        choices=["greedy", "2opt"],
         default="greedy",
-        help="Sequencing algorithm (default: greedy)",
+        help="Sequencing algorithm: 'greedy' for fast local optimization, "
+             "'2opt' for slower but globally optimized sequences (default: greedy)",
     )
 
     parser.add_argument(

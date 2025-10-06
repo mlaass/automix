@@ -31,8 +31,11 @@ uv pip install -e ".[dev]"
 
 ### Using the CLI Tools
 ```bash
-# Plan a mix (planner module - in development)
+# Plan a mix with greedy algorithm (fast, local optimization)
 automix-plan /path/to/music/folder -o mixplan.json
+
+# Plan a mix with 2-opt algorithm (slower, global optimization)
+automix-plan /path/to/music/folder -o mixplan.json --algorithm 2opt
 
 # Render a mix (renderer module - defaults to audio only, MP3 format)
 automix-render mixplan.json --output-dir ./output
@@ -58,8 +61,8 @@ AutoMix is split into two independent modules:
 1. **automix-planner** (Phase 1 - in development): Analyzes audio files and generates mix plans
    - Audio analysis (tempo, key, energy, beat grids)
    - Compatibility scoring between tracks
-   - Sequencing algorithms (greedy algorithm)
-   - Transition classification
+   - Sequencing algorithms (greedy, 2-opt optimization)
+   - Transition classification with adaptive durations
    - Outputs: Mix plan JSON
 
 2. **automix-renderer** (Phase 2 - complete): Executes mix plans to create final output
@@ -111,6 +114,49 @@ The RenderEngine (`src/automix/render/engine.py`) processes in strict sequential
 4. **Metadata Generation**: CUE sheets, tracklists, chapter markers, timestamps
 
 Each phase must complete before the next begins. Audio data from phase 2 feeds into video visualization in phase 3.
+
+### Sequencing Algorithms
+
+The planner supports two algorithms for generating track sequences:
+
+**1. Greedy Algorithm** (default: `--algorithm greedy`)
+- **Strategy**: At each step, choose the next track with highest compatibility
+- **Pros**: Fast (O(n²)), simple, deterministic
+- **Cons**: Locally optimal only, may miss better global arrangements
+- **Best for**: Quick mixes, smaller collections (<50 tracks)
+
+**2. 2-Opt Optimization** (`--algorithm 2opt`)
+- **Strategy**: Start with greedy solution, then iteratively improve by swapping track pairs
+- **Pros**: Globally optimized, minimizes total transition cost
+- **Cons**: Slower (O(n²) per iteration), multiple passes
+- **Best for**: High-quality mixes where smoother overall flow matters
+- **How it works**:
+  1. Generate initial sequence with greedy algorithm
+  2. For each pair of edges, try reversing the segment between them
+  3. Keep swaps that reduce total incompatibility
+  4. Repeat until no improvement found
+
+### Adaptive Transition Durations
+
+The transition classifier automatically adjusts crossfade durations based on audio content complexity:
+
+**Complexity Calculation** (`src/automix/transitions/classifier.py`):
+```
+Complexity = 0.4 * zero_crossing_rate    (rhythmic/percussive content)
+           + 0.3 * spectral_rolloff_norm (harmonic complexity)
+           + 0.3 * rms_energy_norm       (intensity)
+```
+
+**Duration Adjustments**:
+- **Very busy** (complexity > 0.65): 50% shorter transitions
+  - Example: Dense drums + complex melodies = 6 beats → 3 beats
+- **Moderately busy** (complexity > 0.5): 70% shorter
+  - Example: Rhythmic but sparse = 6 beats → 4.2 beats
+- **Very sparse** (complexity < 0.35): 15% longer
+  - Example: Ambient pads = 6 beats → 6.9 beats
+- **Normal** (0.35-0.5): Standard duration
+
+This prevents jarring overlaps when both tracks have busy rhythmic/melodic content at transition points.
 
 ## Constitutional Principles
 
