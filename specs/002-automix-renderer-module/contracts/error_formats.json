@@ -1,0 +1,248 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "AutoMix Renderer Error Formats",
+    "version": "1.0.0",
+    "description": "Standardized error message formats and codes for the AutoMix Renderer"
+  },
+  "components": {
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error_code", "message", "timestamp"],
+        "properties": {
+          "error_code": {
+            "type": "string",
+            "description": "Standardized error code for programmatic handling",
+            "pattern": "^[A-Z_]+_[0-9]{3}$",
+            "examples": ["VALIDATION_001", "AUDIO_PROCESSING_002", "FILE_IO_003"]
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable error message",
+            "minLength": 10,
+            "maxLength": 500
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 timestamp when error occurred"
+          },
+          "context": {
+            "type": "object",
+            "description": "Additional context data for debugging",
+            "properties": {
+              "file_path": {
+                "type": "string",
+                "description": "File path related to the error"
+              },
+              "line_number": {
+                "type": "integer",
+                "description": "Line number in file where error occurred"
+              },
+              "track_id": {
+                "type": "string",
+                "description": "Track identifier if error is track-specific"
+              },
+              "processing_phase": {
+                "type": "string",
+                "enum": ["validation", "audio_processing", "video_processing", "metadata_generation"],
+                "description": "Phase of rendering where error occurred"
+              },
+              "suggested_action": {
+                "type": "string",
+                "description": "Suggested action to resolve the error"
+              }
+            }
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "error", "warning", "info"],
+            "description": "Error severity level"
+          }
+        }
+      }
+    }
+  },
+  "errorCodes": {
+    "validation": {
+      "VALIDATION_001": {
+        "message": "Mix plan JSON schema validation failed",
+        "severity": "critical",
+        "exit_code": 1,
+        "suggested_action": "Check mix plan format against schema specification"
+      },
+      "VALIDATION_002": {
+        "message": "Audio file not found: {file_path}",
+        "severity": "critical", 
+        "exit_code": 2,
+        "suggested_action": "Verify file path exists and is accessible"
+      },
+      "VALIDATION_003": {
+        "message": "Output directory not writable: {output_dir}",
+        "severity": "critical",
+        "exit_code": 3,
+        "suggested_action": "Check directory permissions or create directory"
+      },
+      "VALIDATION_004": {
+        "message": "Unsupported audio format: {format}",
+        "severity": "error",
+        "exit_code": 1,
+        "suggested_action": "Use supported formats: MP3, WAV, FLAC, OGG"
+      },
+      "VALIDATION_005": {
+        "message": "Invalid transition duration: {duration}s exceeds track length {track_length}s",
+        "severity": "error",
+        "exit_code": 1,
+        "suggested_action": "Reduce transition duration or use longer tracks"
+      }
+    },
+    "audio_processing": {
+      "AUDIO_PROCESSING_001": {
+        "message": "Audio file corrupted or unreadable: {file_path}",
+        "severity": "critical",
+        "exit_code": 4,
+        "suggested_action": "Replace with valid audio file or re-encode"
+      },
+      "AUDIO_PROCESSING_002": {
+        "message": "Sample rate conversion failed from {from_rate}Hz to {to_rate}Hz",
+        "severity": "error",
+        "exit_code": 4,
+        "suggested_action": "Check audio file integrity or use consistent sample rates"
+      },
+      "AUDIO_PROCESSING_003": {
+        "message": "Beat grid alignment failed between tracks {track_a} and {track_b}",
+        "severity": "error",
+        "exit_code": 4,
+        "suggested_action": "Verify beat grid data or adjust transition timing"
+      },
+      "AUDIO_PROCESSING_004": {
+        "message": "Loudness normalization failed: target {target_lufs} LUFS unreachable",
+        "severity": "warning",
+        "exit_code": 0,
+        "suggested_action": "Adjust target LUFS or check audio dynamic range"
+      },
+      "AUDIO_PROCESSING_005": {
+        "message": "Crossfade processing failed at position {position}s",
+        "severity": "error",
+        "exit_code": 4,
+        "suggested_action": "Check audio data integrity at transition point"
+      }
+    },
+    "video_processing": {
+      "VIDEO_PROCESSING_001": {
+        "message": "Video background file not found: {file_path}",
+        "severity": "error",
+        "exit_code": 5,
+        "suggested_action": "Verify background video file exists and is readable"
+      },
+      "VIDEO_PROCESSING_002": {
+        "message": "Unsupported video format: {format}",
+        "severity": "error",
+        "exit_code": 5,
+        "suggested_action": "Use supported video formats: MP4, AVI, MOV"
+      },
+      "VIDEO_PROCESSING_003": {
+        "message": "Video resolution {width}x{height} not supported by codec {codec}",
+        "severity": "error",
+        "exit_code": 5,
+        "suggested_action": "Use even-numbered dimensions or different codec"
+      },
+      "VIDEO_PROCESSING_004": {
+        "message": "Image sequence processing failed: inconsistent dimensions",
+        "severity": "error",
+        "exit_code": 5,
+        "suggested_action": "Ensure all images have consistent dimensions"
+      },
+      "VIDEO_PROCESSING_005": {
+        "message": "Video synchronization failed: audio/video length mismatch",
+        "severity": "critical",
+        "exit_code": 5,
+        "suggested_action": "Check audio processing output before video generation"
+      }
+    },
+    "metadata_generation": {
+      "METADATA_001": {
+        "message": "Cue sheet generation failed: invalid track timing",
+        "severity": "warning",
+        "exit_code": 6,
+        "suggested_action": "Verify track start times and durations"
+      },
+      "METADATA_002": {
+        "message": "Timestamp file creation failed: directory not writable",
+        "severity": "error",
+        "exit_code": 6,
+        "suggested_action": "Check output directory permissions"
+      },
+      "METADATA_003": {
+        "message": "Chapter marker generation failed: overlapping segments",
+        "severity": "warning",
+        "exit_code": 6,
+        "suggested_action": "Review track sequence and transition timings"
+      }
+    },
+    "system": {
+      "SYSTEM_001": {
+        "message": "Insufficient disk space: {available}MB available, {required}MB required",
+        "severity": "critical",
+        "exit_code": 7,
+        "suggested_action": "Free disk space or choose different output directory"
+      },
+      "SYSTEM_002": {
+        "message": "Memory allocation failed: unable to allocate {size}MB",
+        "severity": "critical",
+        "exit_code": 8,
+        "suggested_action": "Reduce chunk size or close other applications"
+      },
+      "SYSTEM_003": {
+        "message": "Dependency not found: {library} is required but not installed",
+        "severity": "critical",
+        "exit_code": 1,
+        "suggested_action": "Install missing dependency: pip install {library}"
+      }
+    }
+  },
+  "messageTemplates": {
+    "validation_failed": "Validation failed: {details}. {suggested_action}",
+    "processing_error": "Error during {phase}: {details}. {suggested_action}",
+    "file_error": "File operation failed: {operation} on {file_path}. {suggested_action}",
+    "resource_error": "Resource constraint: {resource} {constraint}. {suggested_action}",
+    "progress_update": "Progress: {phase} {percentage}% complete. Current: {current_item}",
+    "completion_success": "Rendering completed successfully in {duration}s. Output: {output_files}",
+    "completion_warning": "Rendering completed with {warning_count} warnings. Check log for details."
+  },
+  "cliExitCodes": {
+    "0": "Success - rendering completed without errors",
+    "1": "Invalid arguments or configuration",
+    "2": "Input file not found or unreadable", 
+    "3": "Output directory not writable",
+    "4": "Audio processing error",
+    "5": "Video processing error",
+    "6": "Metadata generation error",
+    "7": "Insufficient disk space",
+    "8": "Memory allocation error"
+  },
+  "loggingFormat": {
+    "structured": {
+      "timestamp": "ISO 8601 format",
+      "level": "INFO|WARNING|ERROR|DEBUG",
+      "component": "validation|audio|video|metadata|cli",
+      "message": "Human readable message",
+      "error_code": "Standardized error code if applicable",
+      "context": "Additional structured data"
+    },
+    "example": {
+      "timestamp": "2025-10-04T22:03:58Z",
+      "level": "ERROR", 
+      "component": "audio",
+      "message": "Audio file corrupted or unreadable: /path/to/track.mp3",
+      "error_code": "AUDIO_PROCESSING_001",
+      "context": {
+        "file_path": "/path/to/track.mp3",
+        "track_id": "track_001",
+        "processing_phase": "audio_processing",
+        "suggested_action": "Replace with valid audio file or re-encode"
+      }
+    }
+  }
+}

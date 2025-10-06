@@ -61,9 +61,18 @@ class Sequencer:
         compat_matrix = calculate_compatibility_matrix(tracks, self.weights)
 
         # Generate sequence
-        logger.info("Generating sequence...")
+        logger.info(f"Generating sequence using '{self.algorithm}' algorithm...")
         if self.algorithm == "greedy":
             track_ids = greedy_sequence(
+                tracks,
+                compat_matrix,
+                self.min_compatibility,
+                start_track_id,
+                energy_curve,
+            )
+        elif self.algorithm == "2opt":
+            from automix.sequencing.twoopt import twoopt_sequence
+            track_ids = twoopt_sequence(
                 tracks,
                 compat_matrix,
                 self.min_compatibility,
@@ -98,6 +107,7 @@ class Sequencer:
             # Create transition to next track (if not last)
             if i < len(track_ids) - 1:
                 next_track_id = track_ids[i + 1]
+                next_track = track_map[next_track_id]
                 compat_key = (track_id, next_track_id)
                 compatibility = compat_matrix[compat_key]
 
@@ -112,6 +122,8 @@ class Sequencer:
                     compatibility,
                     track.bpm,
                     transition_start,
+                    from_end_segment=track.analysis.end_segment,
+                    to_start_segment=next_track.analysis.start_segment,
                 )
                 transitions.append(transition)
 

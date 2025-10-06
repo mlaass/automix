@@ -62,3 +62,10 @@ mixplan*.json
 
 # Test audio files
 tests/test_audio/
+mixplan_visualization.svg
+test_mixplan_simple.json
+test_output
+mixplan_chapters.txt
+mixplan_timestamps.txt
+mixplan_tracklist.txt
+mixplan.cue
