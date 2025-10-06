@@ -264,7 +264,7 @@ class TestRenderEnums:
         # Verify that all enum values are defined (no missing values)
         assert hasattr(VideoQualityProfile, 'WEB')  # Default quality
         assert hasattr(VisualizationType, 'WAVEFORM')  # Default visualization
-        assert hasattr(LoopBehavior, 'SEAMLESS')  # Default loop behavior
+        assert hasattr(LoopBehavior, 'LOOP')  # Default loop behavior
         assert hasattr(ScalingMode, 'FIT')  # Default scaling
         assert hasattr(TimestampFormat, 'TEXT')  # Default timestamp format
         assert hasattr(VideoCodec, 'H264')  # Default codec

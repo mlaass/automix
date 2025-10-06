@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 
 from ..render import RenderEngine
+from ..render.visualize import MixPlanVisualizer
 from ..models.output import (
-    OutputConfig, AudioOutputConfig, VideoOutputConfig, 
+    OutputConfig, AudioOutputConfig, VideoOutputConfig,
     MetadataOutputConfig, VideoBackground
 )
 from ..models.enums import (
@@ -30,10 +31,10 @@ from ..exceptions import ValidationError, AutoMixError
               help='Output file path (default: derived from mix plan name)')
 @click.option('--output-dir', type=click.Path(path_type=Path),
               help='Output directory (default: current directory)')
-@click.option('--format', 'output_format', 
+@click.option('--format', 'output_format',
               type=click.Choice(['wav', 'mp3', 'flac', 'ogg', 'mp4', 'avi', 'mov']),
               help='Output format')
-@click.option('--audio', is_flag=True, help='Render audio output')
+@click.option('--audio', is_flag=True, help='Render audio output (default if no flags specified)')
 @click.option('--video', is_flag=True, help='Render video output')
 @click.option('--both', is_flag=True, help='Render both audio and video')
 @click.option('--sample-rate', type=click.Choice(['22050', '44100', '48000', '88200', '96000']),
@@ -55,20 +56,22 @@ from ..exceptions import ValidationError, AutoMixError
               default='waveform', help='Visualization type')
 @click.option('--background', type=click.Path(exists=True, path_type=Path),
               help='Background video file or image directory')
+@click.option('--visualize', is_flag=True, help='Generate SVG visualization of mix plan')
 @click.option('--verbose', '-v', is_flag=True, help='Verbose output with detailed progress')
 @click.option('--quiet', '-q', is_flag=True, help='Minimal output (errors only)')
 def main(mixplan_file: Path, output: Optional[Path], output_dir: Optional[Path],
          output_format: Optional[str], audio: bool, video: bool, both: bool,
          sample_rate: str, bit_depth: str, bitrate: int, loudness: float,
          no_limiter: bool, resolution: str, fps: str, quality: str,
-         visualization: str, background: Optional[Path], verbose: bool, quiet: bool):
+         visualization: str, background: Optional[Path], visualize: bool,
+         verbose: bool, quiet: bool):
     """Render mix plans into audio and video files.
-    
+
     MIXPLAN_FILE: Path to the mix plan JSON file to render
     """
     # Set up progress display
     progress_display = ProgressDisplay(verbose, quiet)
-    
+
     try:
         # T045: CLI argument parsing and validation
         _validate_cli_arguments(
@@ -76,9 +79,18 @@ def main(mixplan_file: Path, output: Optional[Path], output_dir: Optional[Path],
             sample_rate, bit_depth, bitrate, loudness, resolution, fps, quality,
             visualization, background, verbose, quiet
         )
-        
+
         # Load and validate mix plan
         mix_plan = _load_mix_plan(mixplan_file, verbose)
+
+        # Generate SVG visualization if requested
+        if visualize:
+            svg_path = _generate_visualization(mixplan_file, mix_plan, output_dir, verbose)
+            if not (audio or video or both):
+                # If only visualization requested, exit after generating
+                if not quiet:
+                    click.echo(f"\n✓ Visualization saved to: {svg_path}")
+                sys.exit(0)
         
         # Determine output modes
         audio, video = _determine_output_modes(audio, video, both, output_format)
@@ -321,26 +333,26 @@ def _load_mix_plan(mixplan_file: Path, verbose: bool) -> Dict[str, Any]:
         )
 
 
-def _determine_output_modes(audio: bool, video: bool, both: bool, 
+def _determine_output_modes(audio: bool, video: bool, both: bool,
                            output_format: Optional[str]) -> tuple[bool, bool]:
     """Determine audio and video output modes."""
     # If format is specified, infer mode from format
     if output_format:
         audio_formats = {'wav', 'mp3', 'flac', 'ogg'}
         video_formats = {'mp4', 'avi', 'mov'}
-        
+
         if output_format in audio_formats and not video:
             return True, False
         elif output_format in video_formats and not audio:
             return False, True
-    
-    # Default behavior
+
+    # Default behavior: audio only if nothing specified
     if not (audio or video or both):
-        both = True  # Default to both if nothing specified
-    
+        audio = True  # Default to audio only
+
     if both:
         return True, True
-    
+
     return audio, video
 
 
@@ -373,7 +385,7 @@ def _create_output_config(mixplan_file: Path, output: Optional[Path],
         if output_format and output_format in {'wav', 'mp3', 'flac', 'ogg'}:
             audio_format = AudioFormat(output_format.upper())
         else:
-            audio_format = AudioFormat.WAV  # Default
+            audio_format = AudioFormat.MP3  # Default
         
         audio_output = AudioOutputConfig(
             format=audio_format,
@@ -556,6 +568,41 @@ def _handle_unexpected_error(error: Exception, verbose: bool) -> None:
             "message": str(error)
         }
         click.echo(json.dumps(error_data), err=True)
+
+
+def _generate_visualization(mixplan_file: Path, mix_plan: Dict[str, Any],
+                            output_dir: Optional[Path], verbose: bool) -> Path:
+    """Generate SVG visualization of mix plan.
+
+    Args:
+        mixplan_file: Path to mix plan file
+        mix_plan: Mix plan data
+        output_dir: Output directory (optional)
+        verbose: Verbose output
+
+    Returns:
+        Path to generated SVG file
+    """
+    # Determine output directory and filename
+    if output_dir:
+        svg_dir = output_dir
+    else:
+        svg_dir = Path.cwd()
+
+    svg_filename = mixplan_file.stem + '_visualization.svg'
+    svg_path = svg_dir / svg_filename
+
+    if verbose:
+        click.echo(f"Generating visualization: {svg_path}")
+
+    # Generate SVG
+    visualizer = MixPlanVisualizer()
+    visualizer.generate_svg(mix_plan, svg_path)
+
+    if verbose:
+        click.echo(f"✓ Visualization generated: {svg_path}")
+
+    return svg_path
 
 
 if __name__ == '__main__':

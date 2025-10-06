@@ -45,19 +45,26 @@ automix-plan /path/to/music/folder \
 ### Rendering a Mix
 
 ```bash
-# Render audio and video from a mix plan
+# Render audio from a mix plan (default: MP3 format)
+automix-render mixplan.json --output-dir ./output
+
+# Generate SVG visualization of the mix timeline (lane-based layout with start times)
+automix-render mixplan.json --visualize
+
+# Audio with specific format
+automix-render mixplan.json --format wav --sample-rate 48000
+
+# Render both audio and video
 automix-render mixplan.json --both --output-dir ./output
 
-# Audio only with specific format
-automix-render mixplan.json --audio --format wav --sample-rate 48000
-
-# Video with custom settings
+# Video only with custom settings
 automix-render mixplan.json --video --format mp4 --resolution 1920x1080 \
   --fps 30 --visualization waveform --background /path/to/background.mp4
 
 # Full control with all options
 automix-render mixplan.json \
   --both \
+  --visualize \
   --output-dir ./output \
   --sample-rate 48000 \
   --bit-depth 24 \
@@ -75,7 +82,8 @@ automix-render mixplan.json \
 
 - **Audio Processing**: Professional-grade audio mixing with crossfades, beat alignment, and loudness normalization
 - **Video Generation**: Waveform and spectrum visualizations with custom backgrounds
-- **Multiple Formats**: Support for WAV, MP3, FLAC, OGG audio and MP4, AVI, MOV video
+- **SVG Visualization**: Generate compact timeline visualizations with lane-based layout, start times, and transition overlays
+- **Multiple Formats**: Support for WAV, MP3 (default), FLAC, OGG audio and MP4, AVI, MOV video
 - **Metadata Generation**: CUE sheets, tracklists, chapter markers, and timestamps
 - **Real-time Progress**: Live progress tracking with 10-second update frequency
 - **CLI Interface**: Full command-line interface with comprehensive options

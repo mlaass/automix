@@ -160,7 +160,7 @@ class VideoBackground:
     
     type: BackgroundType
     source_path: Path
-    loop_behavior: LoopBehavior = LoopBehavior.SEAMLESS
+    loop_behavior: LoopBehavior = LoopBehavior.LOOP
     scaling: ScalingMode = ScalingMode.FIT
     
     def __post_init__(self):

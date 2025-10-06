@@ -62,3 +62,4 @@ mixplan*.json
 
 # Test audio files
 tests/test_audio/
+mixplan_visualization.svg

@@ -342,7 +342,7 @@ class VideoProcessor:
         return frame
     
     def process_background_video(self, video_path: Path, duration: float,
-                               loop_behavior: LoopBehavior = LoopBehavior.SEAMLESS,
+                               loop_behavior: LoopBehavior = LoopBehavior.LOOP,
                                scaling: ScalingMode = ScalingMode.FIT) -> List[np.ndarray]:
         """Process background video with looping and scaling.
         
@@ -386,7 +386,7 @@ class VideoProcessor:
                 
                 if not ret:
                     # End of video, handle looping
-                    if loop_behavior == LoopBehavior.SEAMLESS:
+                    if loop_behavior == LoopBehavior.LOOP:
                         cap.set(cv2.CAP_PROP_POS_FRAMES, 0)  # Restart from beginning
                         current_loop += 1
                         continue
@@ -482,7 +482,7 @@ class VideoProcessor:
             )
     
     def process_image_sequence(self, sequence_dir: Path, duration: float,
-                             loop_behavior: LoopBehavior = LoopBehavior.SEAMLESS,
+                             loop_behavior: LoopBehavior = LoopBehavior.LOOP,
                              scaling: ScalingMode = ScalingMode.FIT) -> List[np.ndarray]:
         """Process image sequence background.
         
@@ -546,7 +546,7 @@ class VideoProcessor:
                 
                 # Handle looping
                 if image_idx >= len(image_files):
-                    if loop_behavior == LoopBehavior.SEAMLESS:
+                    if loop_behavior == LoopBehavior.LOOP:
                         image_idx = 0  # Restart sequence
                     elif loop_behavior == LoopBehavior.FREEZE:
                         # Keep repeating last image
