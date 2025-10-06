@@ -225,64 +225,109 @@ class RenderEngine:
     
     def _apply_mix_sequence(self, render_job: RenderJob, tracks_data: Dict[str, np.ndarray]) -> np.ndarray:
         """Apply mix sequence with transitions.
-        
+
+        Each track is placed once at its start_time with proper cue points.
+        Overlapping regions use crossfade curves for smooth transitions.
+
         Args:
             render_job: The render job
             tracks_data: Loaded track audio data
-            
+
         Returns:
             Mixed audio data
         """
         sequence = render_job.mix_plan["sequence"]
-        transitions = {(t["from_track"], t["to_track"]): t 
+        transitions = {(t["from_track"], t["to_track"]): t
                       for t in render_job.mix_plan.get("transitions", [])}
-        
+
         # Sort sequence by position
         sorted_sequence = sorted(sequence, key=lambda x: x.get("position", 0))
-        
+
         # Calculate total duration and create output buffer
         total_duration = render_job.mix_plan["metadata"]["total_duration"]
         sample_rate = self.audio_processor.target_sample_rate
         total_samples = int(total_duration * sample_rate)
         mixed_audio = np.zeros((2, total_samples), dtype=np.float32)
-        
+
+        # Process each track in sequence
         for i, seq_item in enumerate(sorted_sequence):
             track_id = seq_item["track_id"]
             start_time = seq_item.get("start_time", 0.0)
-            
-            track_audio = tracks_data[track_id]
-            start_sample = int(start_time * sample_rate)
-            
+            cue_in = seq_item.get("cue_in", 0.0)
+            cue_out = seq_item.get("cue_out", None)
+
             self.progress_tracker.set_current_track(f"Mixing track {i+1}/{len(sorted_sequence)}")
-            
-            # Apply crossfade if there's a transition
+
+            # Get full track audio
+            full_track_audio = tracks_data[track_id]
+
+            # Extract cued region (cue_in to cue_out)
+            cue_in_sample = int(cue_in * sample_rate)
+            if cue_out is not None:
+                cue_out_sample = int(cue_out * sample_rate)
+            else:
+                cue_out_sample = full_track_audio.shape[1]
+
+            # Ensure cue points are within track bounds
+            cue_in_sample = max(0, min(cue_in_sample, full_track_audio.shape[1]))
+            cue_out_sample = max(cue_in_sample, min(cue_out_sample, full_track_audio.shape[1]))
+
+            # Extract the cued portion
+            track_audio = full_track_audio[:, cue_in_sample:cue_out_sample].copy()
+
+            # Check if there's a transition FROM the previous track TO this track
+            prev_transition = None
+            if i > 0:
+                prev_track_id = sorted_sequence[i - 1]["track_id"]
+                prev_transition = transitions.get((prev_track_id, track_id))
+
+            # Apply fade-in if there's an incoming transition
+            if prev_transition:
+                crossfade_duration = prev_transition.get("duration", 2.0)
+                crossfade_samples = int(crossfade_duration * sample_rate)
+                curve_type = prev_transition.get("parameters", {}).get("crossfade_curve", "equal_power")
+
+                # Apply fade-in curve to the start of current track
+                if crossfade_samples > 0 and crossfade_samples <= track_audio.shape[1]:
+                    _, fade_in_curve = self.audio_processor._generate_crossfade_curves(
+                        crossfade_samples, curve_type
+                    )
+                    # Apply fade-in to the first crossfade_samples
+                    track_audio[:, :crossfade_samples] *= fade_in_curve
+
+            # Check if there's a transition FROM this track TO the next track
+            next_transition = None
             if i < len(sorted_sequence) - 1:
                 next_track_id = sorted_sequence[i + 1]["track_id"]
-                transition = transitions.get((track_id, next_track_id))
-                
-                if transition:
-                    # Apply crossfade
-                    next_track_audio = tracks_data[next_track_id]
-                    crossfade_duration = transition.get("duration", 2.0)
-                    
-                    # Simple crossfade implementation
-                    crossfaded = self.audio_processor.apply_crossfade(
-                        track_audio, next_track_audio, 
-                        crossfade_duration, sample_rate
+                next_transition = transitions.get((track_id, next_track_id))
+
+            # Apply fade-out if there's an outgoing transition
+            if next_transition:
+                crossfade_duration = next_transition.get("duration", 2.0)
+                crossfade_samples = int(crossfade_duration * sample_rate)
+                curve_type = next_transition.get("parameters", {}).get("crossfade_curve", "equal_power")
+
+                # Apply fade-out curve to the end of current track
+                if crossfade_samples > 0 and crossfade_samples <= track_audio.shape[1]:
+                    fade_out_curve, _ = self.audio_processor._generate_crossfade_curves(
+                        crossfade_samples, curve_type
                     )
-                    track_audio = crossfaded
-            
-            # Mix into output buffer
+                    # Apply fade-out to the last crossfade_samples
+                    track_audio[:, -crossfade_samples:] *= fade_out_curve
+
+            # Calculate output position in mix timeline
+            start_sample = int(start_time * sample_rate)
             end_sample = min(start_sample + track_audio.shape[1], total_samples)
             track_samples = end_sample - start_sample
-            
+
+            # Place track audio in output buffer (additive mixing for overlaps)
             if track_samples > 0:
                 mixed_audio[:, start_sample:end_sample] += track_audio[:, :track_samples]
-            
+
             # Update progress
             progress = 0.3 + (0.4 * (i + 1) / len(sorted_sequence))  # 30-70% of audio processing
             self.progress_tracker.update_progress(RenderPhase.AUDIO_PROCESSING, progress)
-        
+
         return mixed_audio
     
     def _apply_master_processing(self, render_job: RenderJob, audio_data: np.ndarray) -> np.ndarray:
