@@ -102,7 +102,7 @@ def main(mixplan_file: Path, output: Optional[Path], output_dir: Optional[Path],
         
         # Create output configuration
         output_config = _create_output_config(
-            mixplan_file, output, output_dir, output_format, audio, video,
+            mixplan_file, mix_plan, output, output_dir, output_format, audio, video,
             sample_rate, bit_depth, bitrate, loudness, no_limiter,
             resolution, fps, quality, visualization, background, video_directory, video_cooldown
         )
@@ -445,7 +445,7 @@ def _determine_output_modes(audio: bool, video: bool, both: bool,
     return audio, video
 
 
-def _create_output_config(mixplan_file: Path, output: Optional[Path],
+def _create_output_config(mixplan_file: Path, mix_plan: Dict[str, Any], output: Optional[Path],
                          output_dir: Optional[Path], output_format: Optional[str],
                          audio: bool, video: bool, sample_rate: str, bit_depth: str,
                          bitrate: int, loudness: float, no_limiter: bool,
@@ -453,7 +453,7 @@ def _create_output_config(mixplan_file: Path, output: Optional[Path],
                          visualization: str, background: Optional[Path],
                          video_directory: Optional[Path], video_cooldown: int) -> OutputConfig:
     """Create output configuration from CLI arguments (T045)."""
-    
+
     # Determine output directory
     if output_dir:
         output_directory = output_dir
@@ -467,12 +467,19 @@ def _create_output_config(mixplan_file: Path, output: Optional[Path],
             output_directory = Path.cwd()
     else:
         output_directory = Path.cwd()
-    
-    # Determine base filename
+
+    # Determine base filename - use mix name from metadata if available
     if output and not (str(output).endswith('/') or output.is_dir()):
         base_filename = output.stem
     else:
-        base_filename = mixplan_file.stem
+        # Get name from mix plan metadata, fallback to mixplan filename
+        mix_name = mix_plan.get('metadata', {}).get('name')
+        if mix_name and mix_name != "AutoMix Session":
+            # Sanitize the name for use as a filename
+            base_filename = "".join(c if c.isalnum() or c in (' ', '-', '_') else '_' for c in mix_name)
+            base_filename = base_filename.replace(' ', '_')
+        else:
+            base_filename = mixplan_file.stem
     
     # Create audio output config
     audio_output = None

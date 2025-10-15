@@ -155,6 +155,10 @@ def main() -> None:
                 logger.error(f"Start song not found: {args.start_song}")
                 sys.exit(1)
 
+        # Extract mix name from folder name
+        mix_name = args.input_path.name if args.input_path.name else "AutoMix Session"
+        logger.info(f"Mix name: {mix_name}")
+
         # Create sequencer and generate mix plan
         logger.info("Sequencing tracks...")
         sequencer = Sequencer(
@@ -166,6 +170,7 @@ def main() -> None:
             tracks,
             start_track_id=start_track_id,
             energy_curve=args.energy_curve,
+            mix_name=mix_name,
         )
 
         # Validate and save

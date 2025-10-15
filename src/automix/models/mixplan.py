@@ -21,6 +21,8 @@ class Metadata:
         created_at: Creation timestamp (ISO 8601)
         total_duration: Mix duration (seconds)
         num_tracks: Track count
+        name: Mix name (optional, defaults to "AutoMix Session")
+        artist: Mix artist (optional, defaults to "Unknown Artist")
         analysis_settings: Analysis parameters (optional)
     """
 
@@ -28,6 +30,8 @@ class Metadata:
     created_at: str
     total_duration: float
     num_tracks: int
+    name: str = "AutoMix Session"
+    artist: str = "Unknown Artist"
     analysis_settings: dict | None = None
 
     def __post_init__(self) -> None:
@@ -45,6 +49,8 @@ class Metadata:
             "created_at": self.created_at,
             "total_duration": self.total_duration,
             "num_tracks": self.num_tracks,
+            "name": self.name,
+            "artist": self.artist,
         }
         if self.analysis_settings:
             result["analysis_settings"] = self.analysis_settings
@@ -58,6 +64,8 @@ class Metadata:
             created_at=data["created_at"],
             total_duration=data["total_duration"],
             num_tracks=data["num_tracks"],
+            name=data.get("name", "AutoMix Session"),
+            artist=data.get("artist", "Unknown Artist"),
             analysis_settings=data.get("analysis_settings"),
         )
 

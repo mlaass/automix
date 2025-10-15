@@ -39,6 +39,8 @@ class Sequencer:
         start_track_id: str | None = None,
         energy_curve: str | None = None,
         target_loudness: float = -14.0,
+        mix_name: str | None = None,
+        artist_name: str | None = None,
     ) -> MixPlan:
         """Create a complete mix plan from analyzed tracks.
 
@@ -47,6 +49,8 @@ class Sequencer:
             start_track_id: Optional starting track ID
             energy_curve: Optional energy preference (build/wind_down/auto)
             target_loudness: Target loudness for normalization (LUFS)
+            mix_name: Optional mix name (default: "AutoMix Session")
+            artist_name: Optional artist name (default: "Unknown Artist")
 
         Returns:
             Complete MixPlan
@@ -140,6 +144,8 @@ class Sequencer:
             created_at=datetime.now().isoformat(),
             total_duration=total_duration,
             num_tracks=len(tracks),
+            name=mix_name or "AutoMix Session",
+            artist=artist_name or "Unknown Artist",
             analysis_settings={
                 "algorithm": self.algorithm,
                 "min_compatibility": self.min_compatibility,
