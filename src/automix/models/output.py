@@ -157,21 +157,30 @@ class AudioOutputConfig:
 @dataclass
 class VideoBackground:
     """Configuration for video background settings."""
-    
+
     type: BackgroundType
     source_path: Path
     loop_behavior: LoopBehavior = LoopBehavior.LOOP
     scaling: ScalingMode = ScalingMode.FIT
-    
+    video_cooldown: int = 3  # Number of videos to wait before reusing (for VIDEO_DIRECTORY)
+
     def __post_init__(self):
         """Validate background configuration."""
         if self.type in [BackgroundType.VIDEO, BackgroundType.IMAGE]:
             if not self.source_path.exists():
                 raise ValueError(f"Background source does not exist: {self.source_path}")
-        
+
         elif self.type == BackgroundType.IMAGE_SEQUENCE:
             if not self.source_path.is_dir():
                 raise ValueError(f"Image sequence path must be a directory: {self.source_path}")
+
+        elif self.type == BackgroundType.VIDEO_DIRECTORY:
+            if not self.source_path.exists():
+                raise ValueError(f"Video directory does not exist: {self.source_path}")
+            if not self.source_path.is_dir():
+                raise ValueError(f"Video directory path must be a directory: {self.source_path}")
+            if self.video_cooldown < 0:
+                raise ValueError(f"Video cooldown must be non-negative, got {self.video_cooldown}")
 
 
 @dataclass
@@ -341,7 +350,8 @@ class VideoOutputConfig:
                 type=BackgroundType(bg_data['type']),
                 source_path=Path(bg_data['source_path']),
                 loop_behavior=LoopBehavior(bg_data.get('loop_behavior', 'seamless')),
-                scaling=ScalingMode(bg_data.get('scaling', 'fit'))
+                scaling=ScalingMode(bg_data.get('scaling', 'fit')),
+                video_cooldown=bg_data.get('video_cooldown', 3)
             )
         
         return cls(

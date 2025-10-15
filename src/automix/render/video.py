@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Optional, Tuple, List, Dict, Any
 import glob
 import os
+import random
+from collections import deque
+import subprocess
+import tempfile
 
 from ..exceptions import VideoProcessingError
 from ..models.enums import VisualizationType, BackgroundType, ScalingMode, LoopBehavior
@@ -571,7 +575,392 @@ class VideoProcessor:
                     "suggested_action": "Check image files in directory"
                 }
             )
-    
+
+    def concat_videos_from_directory_ffmpeg(self, video_dir: Path, duration: float,
+                                            output_path: Path,
+                                            video_cooldown: int = 3,
+                                            audio_path: Optional[Path] = None,
+                                            log_callback: Optional[callable] = None) -> Path:
+        """Concatenate videos from directory using ffmpeg (fast).
+
+        Uses ffmpeg to concatenate randomly selected videos and optionally mux with audio.
+        This is MUCH faster than frame-by-frame processing.
+
+        Args:
+            video_dir: Directory containing video files
+            duration: Target duration in seconds
+            video_cooldown: Number of different videos to use before allowing reuse
+            output_path: Path for output video file
+            audio_path: Optional audio file to mux with video (will use AAC codec)
+            log_callback: Optional callback for logging messages
+
+        Returns:
+            Path to the output video file
+
+        Raises:
+            VideoProcessingError: If video processing fails
+        """
+        def _log(message: str):
+            """Helper to log messages if callback provided."""
+            if log_callback:
+                log_callback(message, "info")
+
+        try:
+            # Check ffmpeg is available
+            try:
+                subprocess.run(['ffmpeg', '-version'], capture_output=True, check=True)
+            except (subprocess.CalledProcessError, FileNotFoundError):
+                raise VideoProcessingError(
+                    "ffmpeg not found. Please install ffmpeg to use video directory feature.",
+                    error_code="VIDEO_PROCESSING_008",
+                    context={"suggested_action": "Install ffmpeg: sudo apt install ffmpeg (Linux) or brew install ffmpeg (Mac)"}
+                )
+
+            if not video_dir.exists() or not video_dir.is_dir():
+                raise FileNotFoundError(f"Video directory not found: {video_dir}")
+
+            # Find video files
+            video_extensions = ['*.mp4', '*.avi', '*.mov', '*.mkv', '*.flv', '*.wmv', '*.webm']
+            video_files = []
+
+            for ext in video_extensions:
+                video_files.extend(glob.glob(str(video_dir / ext)))
+                video_files.extend(glob.glob(str(video_dir / ext.upper())))
+
+            if not video_files:
+                raise ValueError(f"No video files found in: {video_dir}")
+
+            # Convert to Path objects
+            video_files = [Path(f) for f in video_files]
+
+            _log(f"Found {len(video_files)} video files in directory")
+            _log(f"Target duration: {duration:.1f}s")
+            _log(f"Video cooldown: {video_cooldown} videos")
+            _log(f"Scanning videos with ffprobe...")
+
+            # Get video durations using ffprobe
+            video_info = {}
+            for idx, video_file in enumerate(video_files, 1):
+                try:
+                    _log(f"  Scanning {idx}/{len(video_files)}: {video_file.name}")
+                    result = subprocess.run([
+                        'ffprobe', '-v', 'error',
+                        '-show_entries', 'format=duration',
+                        '-of', 'default=noprint_wrappers=1:nokey=1',
+                        str(video_file)
+                    ], capture_output=True, text=True, check=True)
+                    video_duration = float(result.stdout.strip())
+                    video_info[video_file] = video_duration
+                    _log(f"    Duration: {video_duration:.1f}s")
+                except (subprocess.CalledProcessError, ValueError) as e:
+                    _log(f"  ⚠ Skipping invalid video: {video_file.name}")
+                    continue
+
+            if not video_info:
+                raise ValueError(f"No valid video files found in: {video_dir}")
+
+            _log(f"✓ Scanned {len(video_info)} valid videos")
+
+            # Select videos randomly with cooldown to fill duration
+            selected_videos = []
+            recent_videos = deque(maxlen=video_cooldown)
+            available_videos = list(video_info.keys())
+            random.shuffle(available_videos)
+            video_idx = 0
+            cumulative_duration = 0.0
+
+            while cumulative_duration < duration:
+                # Select next video with cooldown
+                selected_video = None
+                attempts = 0
+                max_attempts = len(available_videos) * 2
+
+                while selected_video is None and attempts < max_attempts:
+                    if video_idx >= len(available_videos):
+                        available_videos = list(video_info.keys())
+                        random.shuffle(available_videos)
+                        video_idx = 0
+
+                    candidate = available_videos[video_idx]
+                    video_idx += 1
+                    attempts += 1
+
+                    if candidate not in recent_videos or len(available_videos) <= video_cooldown:
+                        selected_video = candidate
+                        recent_videos.append(candidate)
+                        break
+
+                if selected_video is None:
+                    raise ValueError(f"Could not select video after {max_attempts} attempts")
+
+                video_duration = video_info[selected_video]
+
+                # If this video would exceed target duration, trim it
+                if cumulative_duration + video_duration > duration:
+                    trim_duration = duration - cumulative_duration
+                    selected_videos.append((selected_video, trim_duration))
+                    cumulative_duration = duration
+                    _log(f"[{len(selected_videos)}] Selected: {selected_video.name} ({video_duration:.1f}s, using {trim_duration:.1f}s)")
+                else:
+                    selected_videos.append((selected_video, None))  # Use full video
+                    cumulative_duration += video_duration
+                    _log(f"[{len(selected_videos)}] Selected: {selected_video.name} ({video_duration:.1f}s)")
+
+            _log(f"✓ Selected {len(selected_videos)} videos for {cumulative_duration:.1f}s total")
+
+            # Create ffmpeg concat file
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as concat_file:
+                concat_file_path = Path(concat_file.name)
+
+                for video_path, trim_duration in selected_videos:
+                    # Use absolute paths and escape special characters
+                    abs_path = video_path.absolute()
+                    concat_file.write(f"file '{abs_path}'\n")
+                    if trim_duration is not None:
+                        concat_file.write(f"duration {trim_duration}\n")
+
+            try:
+                # Concatenate videos using ffmpeg
+                if audio_path:
+                    _log(f"Running ffmpeg: concatenating {len(selected_videos)} videos + muxing audio...")
+                    _log(f"  Video codec: copy (H.264)")
+                    _log(f"  Audio codec: AAC @ 192kbps")
+                    # Mux with audio (convert audio to AAC for compatibility)
+                    cmd = [
+                        'ffmpeg', '-y',
+                        '-f', 'concat',
+                        '-safe', '0',
+                        '-i', str(concat_file_path),
+                        '-i', str(audio_path),
+                        '-map', '0:v:0',  # Video from first input
+                        '-map', '1:a:0',  # Audio from second input
+                        '-c:v', 'copy',   # Copy video codec
+                        '-c:a', 'aac',    # Convert audio to AAC
+                        '-b:a', '192k',   # Audio bitrate
+                        '-shortest',      # Stop at shortest stream
+                        str(output_path)
+                    ]
+                else:
+                    _log(f"Running ffmpeg: concatenating {len(selected_videos)} videos...")
+                    _log(f"  Codec: copy (no re-encoding)")
+                    # Video only
+                    cmd = [
+                        'ffmpeg', '-y',
+                        '-f', 'concat',
+                        '-safe', '0',
+                        '-i', str(concat_file_path),
+                        '-c', 'copy',
+                        str(output_path)
+                    ]
+
+                _log("  Please wait, this may take a moment...")
+                result = subprocess.run(cmd, capture_output=True, text=True)
+
+                if result.returncode != 0:
+                    raise subprocess.CalledProcessError(
+                        result.returncode, cmd, result.stdout, result.stderr
+                    )
+
+                _log(f"✓ Video created: {output_path.name}")
+                return output_path
+
+            finally:
+                # Clean up concat file
+                if concat_file_path.exists():
+                    concat_file_path.unlink()
+
+        except subprocess.CalledProcessError as e:
+            raise VideoProcessingError(
+                f"ffmpeg command failed: {e.stderr}",
+                error_code="VIDEO_PROCESSING_009",
+                context={
+                    "command": ' '.join(e.cmd),
+                    "stderr": e.stderr,
+                    "suggested_action": "Check ffmpeg error message and video file formats"
+                }
+            )
+        except Exception as e:
+            raise VideoProcessingError(
+                f"Video directory processing failed: {str(e)}",
+                error_code="VIDEO_PROCESSING_010",
+                context={
+                    "video_dir": str(video_dir),
+                    "duration": duration,
+                    "error": str(e),
+                    "suggested_action": "Check video files and ffmpeg installation"
+                }
+            )
+
+    def process_video_directory(self, video_dir: Path, duration: float,
+                               video_cooldown: int = 3,
+                               scaling: ScalingMode = ScalingMode.FIT,
+                               log_callback: Optional[callable] = None) -> List[np.ndarray]:
+        """Process video directory with random selection and cooldown.
+
+        Randomly selects videos from a directory to fill the target duration.
+        Videos can be reused but with a cooldown period to prevent immediate reuse.
+
+        Args:
+            video_dir: Directory containing video files
+            duration: Target duration in seconds
+            video_cooldown: Number of different videos to use before allowing reuse
+            scaling: How to scale video frames to fit resolution
+
+        Returns:
+            List of background frames composed from randomly selected videos
+
+        Raises:
+            VideoProcessingError: If video directory processing fails
+        """
+        def _log(message: str):
+            """Helper to log messages if callback provided."""
+            if log_callback:
+                log_callback(message, "info")
+
+        try:
+            if not video_dir.exists() or not video_dir.is_dir():
+                raise FileNotFoundError(f"Video directory not found: {video_dir}")
+
+            # Find video files
+            video_extensions = ['*.mp4', '*.avi', '*.mov', '*.mkv', '*.flv', '*.wmv', '*.webm']
+            video_files = []
+
+            for ext in video_extensions:
+                video_files.extend(glob.glob(str(video_dir / ext)))
+                video_files.extend(glob.glob(str(video_dir / ext.upper())))
+
+            if not video_files:
+                raise ValueError(f"No video files found in: {video_dir}")
+
+            # Convert to Path objects
+            video_files = [Path(f) for f in video_files]
+
+            _log(f"Found {len(video_files)} video files in directory")
+            _log(f"Target: {int(duration)}s @ {self.fps}fps = {int(duration * self.fps)} frames")
+            _log(f"Video cooldown: {video_cooldown} videos")
+
+            target_frames = int(duration * self.fps)
+            frames = []
+
+            # Track recently used videos with a deque (for cooldown)
+            recent_videos = deque(maxlen=video_cooldown)
+
+            # Shuffle video list initially
+            available_videos = video_files.copy()
+            random.shuffle(available_videos)
+
+            # Track cumulative duration
+            cumulative_duration = 0.0
+            video_idx = 0
+            videos_processed = 0
+
+            while len(frames) < target_frames:
+                # Select next video with cooldown
+                selected_video = None
+                attempts = 0
+                max_attempts = len(video_files) * 2  # Prevent infinite loop
+
+                while selected_video is None and attempts < max_attempts:
+                    # If we've exhausted available videos, refresh the list
+                    if video_idx >= len(available_videos):
+                        available_videos = video_files.copy()
+                        random.shuffle(available_videos)
+                        video_idx = 0
+
+                    candidate = available_videos[video_idx]
+                    video_idx += 1
+                    attempts += 1
+
+                    # Check if video is in cooldown
+                    if candidate not in recent_videos or len(video_files) <= video_cooldown:
+                        selected_video = candidate
+                        recent_videos.append(candidate)
+                        break
+
+                if selected_video is None:
+                    raise ValueError(f"Could not select video after {max_attempts} attempts")
+
+                videos_processed += 1
+                video_name = selected_video.name
+
+                # Open video
+                cap = cv2.VideoCapture(str(selected_video))
+                if not cap.isOpened():
+                    _log(f"⚠ Skipping invalid video: {video_name}")
+                    continue
+
+                # Get video properties
+                bg_fps = cap.get(cv2.CAP_PROP_FPS)
+                bg_frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                bg_duration = bg_frame_count / bg_fps if bg_fps > 0 else 0
+                bg_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                bg_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+                # Calculate frames to extract from this video
+                remaining_duration = duration - cumulative_duration
+                video_use_duration = min(bg_duration, remaining_duration)
+                frames_to_extract = int(video_use_duration * self.fps)
+
+                # Calculate frame sampling - read every Nth frame if fps differ
+                if bg_fps > 0:
+                    frame_step = max(1, bg_fps / self.fps)
+                else:
+                    frame_step = 1.0
+
+                _log(f"[{videos_processed}] Processing: {video_name}")
+                _log(f"  └─ Source: {bg_width}x{bg_height} @ {bg_fps:.1f}fps, {bg_duration:.1f}s")
+                _log(f"  └─ Extract: {frames_to_extract} frames ({video_use_duration:.1f}s), step={frame_step:.2f}")
+
+                # Extract frames from video with smart sampling
+                source_frame_idx = 0.0  # Use float for precise stepping
+                frames_extracted = 0
+                start_frame_count = len(frames)
+
+                while len(frames) < target_frames and frames_extracted < frames_to_extract:
+                    # Set position to next frame to read
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, int(source_frame_idx))
+                    ret, bg_frame = cap.read()
+
+                    if not ret:
+                        break
+
+                    # Scale frame to target resolution
+                    scaled_frame = self._scale_frame(bg_frame, scaling)
+                    frames.append(scaled_frame)
+
+                    # Move to next frame position
+                    source_frame_idx += frame_step
+                    frames_extracted += 1
+
+                cap.release()
+                cumulative_duration += video_use_duration
+
+                actual_extracted = len(frames) - start_frame_count
+                progress_pct = (len(frames) / target_frames) * 100
+                _log(f"  └─ Extracted {actual_extracted} frames ({progress_pct:.1f}% complete)")
+
+            # Pad with black frames if needed (shouldn't happen normally)
+            while len(frames) < target_frames:
+                black_frame = np.zeros((self.height, self.width, 3), dtype=np.uint8)
+                frames.append(black_frame)
+
+            return frames[:target_frames]
+
+        except Exception as e:
+            raise VideoProcessingError(
+                f"Video directory processing failed: {str(e)}",
+                error_code="VIDEO_PROCESSING_007",
+                context={
+                    "video_dir": str(video_dir),
+                    "duration": duration,
+                    "video_cooldown": video_cooldown,
+                    "scaling": scaling.value,
+                    "error": str(e),
+                    "processing_phase": "video_processing",
+                    "suggested_action": "Check video files in directory and accessibility"
+                }
+            )
+
     def _scale_frame(self, frame: np.ndarray, scaling: ScalingMode) -> np.ndarray:
         """Scale frame to target resolution using specified scaling mode.
         

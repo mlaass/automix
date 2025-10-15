@@ -62,6 +62,7 @@ class BackgroundType(CaseInsensitiveEnum):
     VIDEO = "video"
     IMAGE = "image"
     IMAGE_SEQUENCE = "image_sequence"
+    VIDEO_DIRECTORY = "video_directory"
 
 
 class LoopBehavior(CaseInsensitiveEnum):

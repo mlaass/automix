@@ -61,9 +61,12 @@ class RenderEngine:
             self._validate_inputs(render_job)
             
             # Phase 2: Audio Processing (Sequential)
+            # Render audio if either audio output OR video output is requested
+            # (video needs audio for muxing, but we don't always save a separate audio file)
             audio_data = None
-            if output_config.audio_output:
-                audio_data = self._process_audio(render_job)
+            if output_config.audio_output or output_config.video_output:
+                save_separate_audio = output_config.audio_output is not None
+                audio_data = self._process_audio(render_job, save_separate_audio=save_separate_audio)
             
             # Phase 3: Video Processing (Depends on audio completion)
             if output_config.video_output:
@@ -137,44 +140,54 @@ class RenderEngine:
                 }
             )
     
-    def _process_audio(self, render_job: RenderJob) -> np.ndarray:
+    def _process_audio(self, render_job: RenderJob, save_separate_audio: bool = True) -> np.ndarray:
         """Process audio according to mix plan.
-        
+
         Args:
             render_job: The render job
-            
+            save_separate_audio: Whether to save a separate audio file (False for --video only mode)
+
         Returns:
             Final mixed audio data
-            
+
         Raises:
             AudioProcessingError: If audio processing fails
         """
         try:
             self.progress_tracker.update_progress(RenderPhase.AUDIO_PROCESSING, 0.0)
             self.progress_tracker.add_message("Starting audio processing", "info")
-            
-            # Initialize audio processor
+
+            # Initialize audio processor with config from audio_output or use defaults for video-only
             audio_config = render_job.output_config.audio_output
-            self.audio_processor = AudioProcessor(
-                target_sample_rate=audio_config.sample_rate
-            )
-            
+            if audio_config:
+                sample_rate = audio_config.sample_rate
+            else:
+                # Use default settings for video-only rendering
+                sample_rate = 44100
+
+            self.audio_processor = AudioProcessor(target_sample_rate=sample_rate)
+
             # Load and process tracks
             tracks_data = self._load_audio_tracks(render_job)
             self.progress_tracker.update_progress(RenderPhase.AUDIO_PROCESSING, 0.3)
-            
+
             # Apply mix sequence and transitions
             mixed_audio = self._apply_mix_sequence(render_job, tracks_data)
             self.progress_tracker.update_progress(RenderPhase.AUDIO_PROCESSING, 0.7)
-            
+
             # Apply master processing
             final_audio = self._apply_master_processing(render_job, mixed_audio)
             self.progress_tracker.update_progress(RenderPhase.AUDIO_PROCESSING, 0.9)
-            
-            # Save audio output
-            self._save_audio_output(render_job, final_audio)
+
+            # Save audio output (only if separate audio file is requested)
+            if save_separate_audio:
+                self._save_audio_output(render_job, final_audio)
+            else:
+                # For video-only mode, save temporary audio file for ffmpeg muxing
+                self._save_temporary_audio(render_job, final_audio)
+
             self.progress_tracker.update_progress(RenderPhase.AUDIO_PROCESSING, 1.0)
-            
+
             self.progress_tracker.add_message("Audio processing completed successfully", "info")
             return final_audio
             
@@ -332,33 +345,44 @@ class RenderEngine:
     
     def _apply_master_processing(self, render_job: RenderJob, audio_data: np.ndarray) -> np.ndarray:
         """Apply master processing (loudness normalization, limiting).
-        
+
         Args:
             render_job: The render job
             audio_data: Mixed audio data
-            
+
         Returns:
             Master processed audio data
         """
         audio_config = render_job.output_config.audio_output
         sample_rate = self.audio_processor.target_sample_rate
-        
+
+        # Use defaults if no audio config (video-only mode)
+        if audio_config:
+            loudness_target = audio_config.loudness_target
+            apply_limiter = audio_config.apply_limiter
+            limiter_threshold = audio_config.limiter_threshold
+        else:
+            # Default values for video-only rendering
+            loudness_target = -14.0
+            apply_limiter = True
+            limiter_threshold = -1.0
+
         self.progress_tracker.add_message("Applying loudness normalization", "info")
-        
+
         # Apply loudness normalization
         normalized_audio = self.audio_processor.normalize_loudness(
-            audio_data, sample_rate, audio_config.loudness_target
+            audio_data, sample_rate, loudness_target
         )
-        
+
         # Apply limiter if enabled
-        if audio_config.apply_limiter:
+        if apply_limiter:
             self.progress_tracker.add_message("Applying master limiter", "info")
             final_audio = self.audio_processor.apply_master_limiter(
-                normalized_audio, sample_rate, audio_config.limiter_threshold
+                normalized_audio, sample_rate, limiter_threshold
             )
         else:
             final_audio = normalized_audio
-        
+
         return final_audio
     
     def _save_audio_output(self, render_job: RenderJob, audio_data: np.ndarray) -> None:
@@ -383,49 +407,124 @@ class RenderEngine:
         
         # Add to render job output files
         render_job.add_output_file(str(output_path))
-    
+
+    def _save_temporary_audio(self, render_job: RenderJob, audio_data: np.ndarray) -> None:
+        """Save temporary audio file for video muxing (video-only mode).
+
+        Args:
+            render_job: The render job
+            audio_data: Final audio data to save
+        """
+        import tempfile
+
+        sample_rate = self.audio_processor.target_sample_rate
+
+        # Create temporary audio file in the output directory
+        video_output_path = render_job.output_config.get_video_output_path()
+        temp_audio_path = video_output_path.parent / f"{video_output_path.stem}_temp_audio.mp3"
+
+        self.progress_tracker.add_message(f"Saving temporary audio for muxing: {temp_audio_path.name}", "info")
+
+        # Save as MP3 with default settings for video muxing
+        format_config = {
+            'format': 'mp3',
+            'bitrate': 320,
+            'sample_rate': sample_rate,
+            'bit_depth': 16
+        }
+
+        # Save audio
+        self.audio_processor.save_audio(
+            audio_data, sample_rate, temp_audio_path, format_config
+        )
+
+        # Store the temporary audio path on the output_config for later access
+        # We'll use this in the video processing
+        render_job.output_config._temp_audio_path = temp_audio_path
+
     def _process_video(self, render_job: RenderJob, audio_data: Optional[np.ndarray]) -> None:
         """Process video output.
-        
+
         Args:
             render_job: The render job
             audio_data: Audio data for visualization (optional)
-            
+
         Raises:
             VideoProcessingError: If video processing fails
         """
         try:
             self.progress_tracker.update_progress(RenderPhase.VIDEO_PROCESSING, 0.0)
             self.progress_tracker.add_message("Starting video processing", "info")
-            
+
             video_config = render_job.output_config.video_output
-            
+            audio_config = render_job.output_config.audio_output
+
             # Initialize video processor
             self.video_processor = VideoProcessor(
                 fps=video_config.fps,
                 resolution=(video_config.resolution["width"], video_config.resolution["height"])
             )
-            
+
+            # Fast path: Use ffmpeg for VIDEO_DIRECTORY
+            if (video_config.background and
+                video_config.background.type.value == "video_directory"):
+
+                self.progress_tracker.add_message("Using ffmpeg fast path for video directory", "info")
+
+                # Get paths - use temporary audio if video-only mode, otherwise use permanent audio
+                if audio_config:
+                    audio_path = render_job.output_config.get_audio_output_path()
+                elif hasattr(render_job.output_config, '_temp_audio_path'):
+                    audio_path = render_job.output_config._temp_audio_path
+                else:
+                    audio_path = None
+                video_output_path = render_job.output_config.get_video_output_path()
+
+                # Use ffmpeg to concatenate videos and optionally mux with audio
+                self.video_processor.concat_videos_from_directory_ffmpeg(
+                    video_dir=video_config.background.source_path,
+                    duration=render_job.duration,
+                    output_path=video_output_path,
+                    video_cooldown=video_config.background.video_cooldown,
+                    audio_path=audio_path,
+                    log_callback=self.progress_tracker.add_message
+                )
+
+                # Add to render job output files
+                render_job.add_output_file(str(video_output_path))
+
+                # Clean up temporary audio file if it was created (video-only mode)
+                if hasattr(render_job.output_config, '_temp_audio_path'):
+                    temp_audio_path = render_job.output_config._temp_audio_path
+                    if temp_audio_path.exists():
+                        self.progress_tracker.add_message(f"Cleaning up temporary audio file: {temp_audio_path.name}", "info")
+                        temp_audio_path.unlink()
+
+                self.progress_tracker.update_progress(RenderPhase.VIDEO_PROCESSING, 1.0)
+                self.progress_tracker.add_message("Video processing completed successfully (ffmpeg)", "info")
+                return
+
+            # Standard path: Frame-by-frame processing
             # Generate visualization frames
             visualization_frames = self._generate_visualization(render_job, audio_data)
             self.progress_tracker.update_progress(RenderPhase.VIDEO_PROCESSING, 0.5)
-            
+
             # Process background if specified
             background_frames = None
             if video_config.background:
                 background_frames = self._process_video_background(render_job)
-            
+
             self.progress_tracker.update_progress(RenderPhase.VIDEO_PROCESSING, 0.8)
-            
+
             # Compose final video
             final_frames = self._compose_video(render_job, visualization_frames, background_frames)
-            
+
             # Save video output
             self._save_video_output(render_job, final_frames)
             self.progress_tracker.update_progress(RenderPhase.VIDEO_PROCESSING, 1.0)
-            
+
             self.progress_tracker.add_message("Video processing completed successfully", "info")
-            
+
         except Exception as e:
             raise VideoProcessingError(
                 f"Video processing failed: {str(e)}",
@@ -438,22 +537,29 @@ class RenderEngine:
                 }
             )
     
-    def _generate_visualization(self, render_job: RenderJob, audio_data: np.ndarray) -> List[np.ndarray]:
+    def _generate_visualization(self, render_job: RenderJob, audio_data: Optional[np.ndarray]) -> List[np.ndarray]:
         """Generate visualization frames.
-        
+
         Args:
             render_job: The render job
-            audio_data: Audio data for visualization
-            
+            audio_data: Audio data for visualization (None if video-only render)
+
         Returns:
             List of visualization frames
         """
         video_config = render_job.output_config.video_output
         duration = render_job.duration
-        sample_rate = self.audio_processor.target_sample_rate
-        
+
+        # If no audio data, create silent audio for visualization
+        if audio_data is None:
+            sample_rate = 44100  # Default sample rate
+            total_samples = int(duration * sample_rate)
+            audio_data = np.zeros((2, total_samples), dtype=np.float32)
+        else:
+            sample_rate = self.audio_processor.target_sample_rate
+
         self.progress_tracker.add_message("Generating visualization frames", "info")
-        
+
         if video_config.visualization_type.value == "waveform":
             return self.video_processor.generate_waveform_visualization(
                 audio_data, sample_rate, duration
@@ -470,19 +576,19 @@ class RenderEngine:
     
     def _process_video_background(self, render_job: RenderJob) -> List[np.ndarray]:
         """Process video background.
-        
+
         Args:
             render_job: The render job
-            
+
         Returns:
             List of background frames
         """
         video_config = render_job.output_config.video_output
         background = video_config.background
         duration = render_job.duration
-        
+
         self.progress_tracker.add_message("Processing video background", "info")
-        
+
         if background.type.value == "video":
             return self.video_processor.process_background_video(
                 background.source_path, duration, background.loop_behavior, background.scaling
@@ -494,6 +600,12 @@ class RenderEngine:
         elif background.type.value == "image_sequence":
             return self.video_processor.process_image_sequence(
                 background.source_path, duration, background.loop_behavior, background.scaling
+            )
+        elif background.type.value == "video_directory":
+            # Pass logger callback for verbose output
+            return self.video_processor.process_video_directory(
+                background.source_path, duration, background.video_cooldown, background.scaling,
+                log_callback=self.progress_tracker.add_message
             )
         else:
             return None
@@ -518,34 +630,106 @@ class RenderEngine:
     
     def _save_video_output(self, render_job: RenderJob, frames: List[np.ndarray]) -> None:
         """Save video output to file.
-        
+
         Args:
             render_job: The render job
             frames: Video frames to save
         """
         import cv2
-        
+        import subprocess
+
         video_config = render_job.output_config.video_output
+        audio_config = render_job.output_config.audio_output
         output_path = render_job.output_config.get_video_output_path()
-        
-        self.progress_tracker.add_message(f"Saving video to: {output_path.name}", "info")
-        
+
+        # Log video encoding settings
+        self.progress_tracker.add_message("=" * 60, "info")
+        self.progress_tracker.add_message("VIDEO ENCODING SETTINGS", "info")
+        self.progress_tracker.add_message(f"Resolution: {video_config.resolution['width']}x{video_config.resolution['height']}", "info")
+        self.progress_tracker.add_message(f"Frame rate: {video_config.fps} fps", "info")
+        self.progress_tracker.add_message(f"Total frames: {len(frames)}", "info")
+        self.progress_tracker.add_message(f"Duration: {len(frames) / video_config.fps:.1f}s", "info")
+        self.progress_tracker.add_message(f"Codec: mp4v (MPEG-4)", "info")
+        self.progress_tracker.add_message(f"Quality: {video_config.quality_profile.value}", "info")
+        self.progress_tracker.add_message(f"Output: {output_path}", "info")
+        self.progress_tracker.add_message("=" * 60, "info")
+
+        # Create temporary video file (without audio)
+        temp_video_path = output_path.parent / f"{output_path.stem}_temp{output_path.suffix}"
+
+        self.progress_tracker.add_message(f"Writing {len(frames)} video frames...", "info")
+
         # Create video writer
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
         writer = cv2.VideoWriter(
-            str(output_path),
+            str(temp_video_path),
             fourcc,
             video_config.fps,
             (video_config.resolution["width"], video_config.resolution["height"])
         )
-        
+
         try:
-            # Write frames
-            for frame in frames:
+            # Write frames with progress updates
+            for i, frame in enumerate(frames):
                 writer.write(frame)
+                if i % 100 == 0:  # Log every 100 frames
+                    progress = (i / len(frames)) * 100
+                    self.progress_tracker.add_message(f"Writing frames: {progress:.1f}% ({i}/{len(frames)})", "info")
         finally:
             writer.release()
-        
+
+        self.progress_tracker.add_message("Video frames written successfully", "info")
+
+        # Mux audio if available (either from audio_config or temporary file)
+        audio_path = None
+        if audio_config:
+            audio_path = render_job.output_config.get_audio_output_path()
+        elif hasattr(render_job.output_config, '_temp_audio_path'):
+            audio_path = render_job.output_config._temp_audio_path
+
+        if audio_path and audio_path.exists():
+            self.progress_tracker.add_message("Muxing audio and video with ffmpeg...", "info")
+
+            try:
+                # Use ffmpeg to mux audio and video
+                cmd = [
+                    'ffmpeg', '-y',
+                    '-i', str(temp_video_path),
+                    '-i', str(audio_path),
+                    '-c:v', 'copy',
+                    '-c:a', 'aac',
+                    '-strict', 'experimental',
+                    '-shortest',
+                    str(output_path)
+                ]
+
+                result = subprocess.run(cmd, capture_output=True, text=True)
+
+                if result.returncode == 0:
+                    self.progress_tracker.add_message("✓ Audio muxed successfully", "info")
+                    # Remove temporary video file
+                    temp_video_path.unlink()
+
+                    # Clean up temporary audio file if it was created (video-only mode)
+                    if hasattr(render_job.output_config, '_temp_audio_path'):
+                        temp_audio_path = render_job.output_config._temp_audio_path
+                        if temp_audio_path.exists():
+                            self.progress_tracker.add_message(f"Cleaning up temporary audio file: {temp_audio_path.name}", "info")
+                            temp_audio_path.unlink()
+                else:
+                    self.progress_tracker.add_message(f"⚠ ffmpeg muxing failed: {result.stderr[:200]}", "warning")
+                    self.progress_tracker.add_message(f"  Video saved without audio as: {temp_video_path}", "warning")
+                    # Rename temp file to final output
+                    temp_video_path.rename(output_path)
+
+            except FileNotFoundError:
+                self.progress_tracker.add_message("⚠ ffmpeg not found - video saved without audio", "warning")
+                # Rename temp file to final output
+                temp_video_path.rename(output_path)
+        else:
+            # No audio file found, just rename temp to final
+            temp_video_path.rename(output_path)
+
         # Add to render job output files
         render_job.add_output_file(str(output_path))
     
@@ -565,12 +749,14 @@ class RenderEngine:
             metadata_config = render_job.output_config.metadata_output
             mix_plan = render_job.mix_plan
             
-            # Generate CUE sheet
-            if metadata_config.generate_cuesheet:
-                audio_filename = render_job.output_config.get_audio_output_path().name
-                cue_path = render_job.output_config.get_cuesheet_path()
-                self.metadata_generator.generate_cue_sheet(mix_plan, cue_path, audio_filename)
-                render_job.add_output_file(str(cue_path))
+            # Generate CUE sheet (only if audio was rendered)
+            if metadata_config.generate_cuesheet and render_job.output_config.audio_output:
+                audio_path = render_job.output_config.get_audio_output_path()
+                if audio_path:
+                    audio_filename = audio_path.name
+                    cue_path = render_job.output_config.get_cuesheet_path()
+                    self.metadata_generator.generate_cue_sheet(mix_plan, cue_path, audio_filename)
+                    render_job.add_output_file(str(cue_path))
             
             self.progress_tracker.update_progress(RenderPhase.METADATA_GENERATION, 0.25)
             

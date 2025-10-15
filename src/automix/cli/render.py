@@ -56,28 +56,33 @@ from ..exceptions import ValidationError, AutoMixError
               default='waveform', help='Visualization type')
 @click.option('--background', type=click.Path(exists=True, path_type=Path),
               help='Background video file or image directory')
+@click.option('--video-directory', type=click.Path(exists=True, path_type=Path),
+              help='Directory with videos to randomly select from for background')
+@click.option('--video-cooldown', type=int, default=3,
+              help='Number of videos to wait before reusing (default: 3)')
 @click.option('--visualize', is_flag=True, help='Generate SVG visualization of mix plan')
 @click.option('--verbose', '-v', is_flag=True, help='Verbose output with detailed progress')
 @click.option('--quiet', '-q', is_flag=True, help='Minimal output (errors only)')
+@click.option('--no-progress', is_flag=True, help='Disable progress bar, show messages only')
 def main(mixplan_file: Path, output: Optional[Path], output_dir: Optional[Path],
          output_format: Optional[str], audio: bool, video: bool, both: bool,
          sample_rate: str, bit_depth: str, bitrate: int, loudness: float,
          no_limiter: bool, resolution: str, fps: str, quality: str,
-         visualization: str, background: Optional[Path], visualize: bool,
-         verbose: bool, quiet: bool):
+         visualization: str, background: Optional[Path], video_directory: Optional[Path],
+         video_cooldown: int, visualize: bool, verbose: bool, quiet: bool, no_progress: bool):
     """Render mix plans into audio and video files.
 
     MIXPLAN_FILE: Path to the mix plan JSON file to render
     """
     # Set up progress display
-    progress_display = ProgressDisplay(verbose, quiet)
+    progress_display = ProgressDisplay(verbose, quiet, no_progress)
 
     try:
         # T045: CLI argument parsing and validation
         _validate_cli_arguments(
             mixplan_file, output, output_dir, output_format, audio, video, both,
             sample_rate, bit_depth, bitrate, loudness, resolution, fps, quality,
-            visualization, background, verbose, quiet
+            visualization, background, video_directory, video_cooldown, verbose, quiet, no_progress
         )
 
         # Load and validate mix plan
@@ -99,7 +104,7 @@ def main(mixplan_file: Path, output: Optional[Path], output_dir: Optional[Path],
         output_config = _create_output_config(
             mixplan_file, output, output_dir, output_format, audio, video,
             sample_rate, bit_depth, bitrate, loudness, no_limiter,
-            resolution, fps, quality, visualization, background
+            resolution, fps, quality, visualization, background, video_directory, video_cooldown
         )
         
         if verbose:
@@ -154,21 +159,50 @@ def main(mixplan_file: Path, output: Optional[Path], output_dir: Optional[Path],
 
 class ProgressDisplay:
     """Handles CLI progress display with 10-second updates."""
-    
-    def __init__(self, verbose: bool, quiet: bool):
+
+    def __init__(self, verbose: bool, quiet: bool, no_progress: bool = False):
         self.verbose = verbose
         self.quiet = quiet
+        self.no_progress = no_progress
         self.current_progress = None
         self.last_update = time.time()
         self.display_thread = None
         self.stop_display = False
         self._lock = threading.Lock()
+        self._last_message_count = 0  # Track how many messages we've already shown
     
     def update_progress(self, progress_info: Dict[str, Any]) -> None:
         """Update progress information from render engine."""
         with self._lock:
             self.current_progress = progress_info
             self.last_update = time.time()
+
+            # In no_progress mode, show all messages immediately
+            if self.no_progress and not self.quiet:
+                messages = progress_info.get('messages', [])
+                # Since we only get last 5 messages from progress tracker,
+                # we show all of them each time (they're recent)
+                if messages:
+                    for msg in messages:
+                        if isinstance(msg, dict):
+                            msg_text = msg.get('message', '')
+                            msg_level = msg.get('level', 'info')
+                            timestamp = msg.get('timestamp', '')
+
+                            # Skip if we've already shown this exact message
+                            msg_id = f"{timestamp}:{msg_text}"
+                            if not hasattr(self, '_shown_messages'):
+                                self._shown_messages = set()
+
+                            if msg_id not in self._shown_messages:
+                                self._shown_messages.add(msg_id)
+
+                                if msg_level == 'error':
+                                    click.echo(f"❌ {msg_text}")
+                                elif msg_level == 'warning':
+                                    click.echo(f"⚠️  {msg_text}")
+                                else:
+                                    click.echo(f"   {msg_text}")
     
     def start(self) -> None:
         """Start the progress display thread."""
@@ -195,24 +229,44 @@ class ProgressDisplay:
         """Display current progress information."""
         if self.quiet:
             return
-        
+
+        # If no_progress mode, only show messages (no progress bar)
+        if self.no_progress:
+            messages = progress_info.get('messages', [])
+            if messages:
+                # Show only new messages since last display
+                new_messages = messages[self._last_message_count:]
+                self._last_message_count = len(messages)
+
+                for msg in new_messages:
+                    if isinstance(msg, dict):
+                        msg_text = msg.get('message', '')
+                        msg_level = msg.get('level', 'info')
+                        if msg_level == 'error':
+                            click.echo(f"❌ {msg_text}")
+                        elif msg_level == 'warning':
+                            click.echo(f"⚠️  {msg_text}")
+                        else:
+                            click.echo(f"   {msg_text}")
+            return
+
         phase = progress_info.get('current_phase', 'unknown')
         overall = progress_info.get('overall_progress', 0.0)
         current_track = progress_info.get('current_track', '')
         elapsed = progress_info.get('elapsed_time', 0)
-        
+
         # Format progress bar
         bar_length = 40
         filled_length = int(bar_length * overall)
         bar = '█' * filled_length + '░' * (bar_length - filled_length)
-        
+
         # Format time
         elapsed_str = f"{int(elapsed//60):02d}:{int(elapsed%60):02d}"
-        
+
         if self.verbose:
             # Verbose progress with details
             click.echo(f"\r[{bar}] {overall*100:.1f}% | {phase} | {elapsed_str} | {current_track}", nl=False)
-            
+
             # Show recent messages
             messages = progress_info.get('messages', [])
             if messages:
@@ -227,13 +281,14 @@ class ProgressDisplay:
             click.echo(f"\r[{bar}] {overall*100:.1f}%", nl=False)
 
 
-def _validate_cli_arguments(mixplan_file: Path, output: Optional[Path], 
+def _validate_cli_arguments(mixplan_file: Path, output: Optional[Path],
                            output_dir: Optional[Path], output_format: Optional[str],
                            audio: bool, video: bool, both: bool, sample_rate: str,
                            bit_depth: str, bitrate: int, loudness: float,
                            resolution: str, fps: str, quality: str,
                            visualization: str, background: Optional[Path],
-                           verbose: bool, quiet: bool) -> None:
+                           video_directory: Optional[Path], video_cooldown: int,
+                           verbose: bool, quiet: bool, no_progress: bool) -> None:
     """Validate CLI arguments (T045)."""
     
     # Check for conflicting flags
@@ -242,6 +297,20 @@ def _validate_cli_arguments(mixplan_file: Path, output: Optional[Path],
             "Cannot specify both --verbose and --quiet flags",
             error_code="CLI_001",
             context={"suggested_action": "Use either --verbose or --quiet, not both"}
+        )
+
+    if quiet and no_progress:
+        raise ValidationError(
+            "Cannot specify both --quiet and --no-progress flags",
+            error_code="CLI_011",
+            context={"suggested_action": "Use either --quiet or --no-progress, not both"}
+        )
+
+    if background and video_directory:
+        raise ValidationError(
+            "Cannot specify both --background and --video-directory flags",
+            error_code="CLI_008",
+            context={"suggested_action": "Use either --background or --video-directory, not both"}
         )
     
     # Validate mix plan file
@@ -271,7 +340,7 @@ def _validate_cli_arguments(mixplan_file: Path, output: Optional[Path],
     if background:
         if not background.exists():
             raise FileNotFoundError(f"Background file/directory not found: {background}")
-        
+
         # Check if it's a valid background type
         if background.is_file():
             # Should be video or image file
@@ -288,6 +357,26 @@ def _validate_cli_arguments(mixplan_file: Path, output: Optional[Path],
                 error_code="CLI_005",
                 context={"suggested_action": "Provide a valid file or directory path"}
             )
+
+    # Validate video directory if specified
+    if video_directory:
+        if not video_directory.exists():
+            raise FileNotFoundError(f"Video directory not found: {video_directory}")
+
+        if not video_directory.is_dir():
+            raise ValidationError(
+                f"Video directory path must be a directory: {video_directory}",
+                error_code="CLI_009",
+                context={"suggested_action": "Provide a valid directory path"}
+            )
+
+    # Validate video cooldown
+    if video_cooldown < 0:
+        raise ValidationError(
+            f"Video cooldown must be non-negative, got {video_cooldown}",
+            error_code="CLI_010",
+            context={"suggested_action": "Use a non-negative integer for video cooldown"}
+        )
 
 
 def _validate_resolution_format(resolution: str) -> bool:
@@ -356,24 +445,31 @@ def _determine_output_modes(audio: bool, video: bool, both: bool,
     return audio, video
 
 
-def _create_output_config(mixplan_file: Path, output: Optional[Path], 
+def _create_output_config(mixplan_file: Path, output: Optional[Path],
                          output_dir: Optional[Path], output_format: Optional[str],
                          audio: bool, video: bool, sample_rate: str, bit_depth: str,
                          bitrate: int, loudness: float, no_limiter: bool,
                          resolution: str, fps: str, quality: str,
-                         visualization: str, background: Optional[Path]) -> OutputConfig:
+                         visualization: str, background: Optional[Path],
+                         video_directory: Optional[Path], video_cooldown: int) -> OutputConfig:
     """Create output configuration from CLI arguments (T045)."""
     
     # Determine output directory
     if output_dir:
         output_directory = output_dir
-    elif output and output.parent != Path('.'):
-        output_directory = output.parent
+    elif output:
+        # If output ends with /, it's a directory, otherwise use parent
+        if str(output).endswith('/') or output.is_dir():
+            output_directory = output
+        elif output.parent != Path('.'):
+            output_directory = output.parent
+        else:
+            output_directory = Path.cwd()
     else:
         output_directory = Path.cwd()
     
     # Determine base filename
-    if output:
+    if output and not (str(output).endswith('/') or output.is_dir()):
         base_filename = output.stem
     else:
         base_filename = mixplan_file.stem
@@ -411,7 +507,16 @@ def _create_output_config(mixplan_file: Path, output: Optional[Path],
         
         # Create video background if specified
         video_background = None
-        if background:
+        if video_directory:
+            # Video directory for random selection
+            video_background = VideoBackground(
+                type=BackgroundType.VIDEO_DIRECTORY,
+                source_path=video_directory,
+                loop_behavior=LoopBehavior.LOOP,  # Not used for VIDEO_DIRECTORY
+                scaling=ScalingMode.FIT,
+                video_cooldown=video_cooldown
+            )
+        elif background:
             if background.is_file():
                 # Determine background type from file extension
                 video_extensions = {'.mp4', '.avi', '.mov'}
@@ -422,7 +527,7 @@ def _create_output_config(mixplan_file: Path, output: Optional[Path],
             else:
                 # Directory = image sequence
                 bg_type = BackgroundType.IMAGE_SEQUENCE
-            
+
             video_background = VideoBackground(
                 type=bg_type,
                 source_path=background,
